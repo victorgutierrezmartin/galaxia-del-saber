@@ -8,7 +8,7 @@ export default wrap(async (req, res) => {
   if (req.method === 'GET') {
     const u = await currentUser(req);
     if (!u) return res.json({ user: null });
-    return res.json({ user: { id: u.id, username: u.username, role: u.role, name: u.name }, students: await studentsOf(u), ai: !!process.env.OPENAI_API_KEY });
+    return res.json({ user: { id: u.id, username: u.username, role: u.role, name: u.name }, students: await studentsOf(u), ai: !!(process.env.ANTHROPIC_API_KEY || process.env.OPENAI_API_KEY) });
   }
   const b = body(req);
   if (b.action === 'logout') { clearSession(res); return res.json({ ok: true }); }

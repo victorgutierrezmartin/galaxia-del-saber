@@ -8,7 +8,7 @@ App de repaso gamificada para Primaria, con cuentas por alumna, zona de adultos 
 - `api/`: funciones serverless de Vercel.
   - `auth.js`: entrar, salir y quién soy.
   - `data.js`: progreso, sesiones, temas y exámenes de una alumna.
-  - `ai.js`: llamadas a OpenAI. La clave solo vive en el servidor.
+  - `ai.js`: llamadas a la IA (Claude u OpenAI) con límite diario. La clave solo vive en el servidor.
   - `admin.js`: alumnas, padres, temas, asignaciones, exámenes e importación.
 - Base de datos: Postgres (Neon). Las tablas se crean solas en la primera petición.
 
@@ -20,8 +20,12 @@ App de repaso gamificada para Primaria, con cuentas por alumna, zona de adultos 
    - `SESSION_SECRET`: texto aleatorio largo (por ejemplo, el resultado de `openssl rand -hex 32`).
    - `ADMIN_USER`: tu usuario de superadmin.
    - `ADMIN_PASSWORD`: contraseña del superadmin para el primer acceso.
-   - `OPENAI_API_KEY`: clave de OpenAI (informe de la zona de adultos, corrección de respuestas abiertas, «Explícamelo»).
-   - `OPENAI_MODEL` (opcional): modelo a usar. Por defecto `gpt-5-mini`.
+   - IA (informe de la zona de adultos, corrección de respuestas abiertas, «Explícamelo»). Una de las dos:
+     - `ANTHROPIC_API_KEY`: clave de Claude (preferente). Modelo por defecto `claude-haiku-5-5`.
+     - `OPENAI_API_KEY`: clave de OpenAI. Modelo por defecto `gpt-5-mini`.
+   - `AI_MODEL` (opcional): cambiar el modelo.
+   - `AI_LIMIT_USER` (opcional, por defecto 10): llamadas a la IA por usuario y día. El superadmin no tiene este límite.
+   - `AI_LIMIT_TOTAL` (opcional, por defecto 40): llamadas a la IA en total al día.
 4. Redeploy después de añadir las variables.
 
 ## Primer uso
