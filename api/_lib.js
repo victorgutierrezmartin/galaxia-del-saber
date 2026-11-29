@@ -22,6 +22,9 @@ export function ensureSchema() {
     await sql`create table if not exists exams(student_id int not null, id text not null, data jsonb not null, primary key(student_id, id))`;
     await sql`create table if not exists sessions(id text primary key, student_id int not null, ts bigint, data jsonb not null)`;
     await sql`create index if not exists sessions_student on sessions(student_id, ts desc)`;
+    await sql`alter table users add column if not exists last_login timestamptz`;
+    await sql`alter table users add column if not exists logins int not null default 0`;
+    await sql`create table if not exists ai_usage(day date not null, user_id int not null, n int not null default 0, primary key(day, user_id))`;
   })().catch(e => { ready = null; throw e; });
   return ready;
 }

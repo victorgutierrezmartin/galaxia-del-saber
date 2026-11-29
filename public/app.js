@@ -378,7 +378,7 @@ function home(){
     <div class="row" style="margin-top:6px;flex-wrap:wrap;gap:8px"><span class="pill">🏅 ${r.name}</span><span class="pill">🔥 ${S.streak.n}</span><span class="pill">💎 ${S.gems}</span>${S.freezes?`<span class="pill">🧊 ${S.freezes}</span>`:''}${boostOn()?`<span class="boost">⚡ Doble XP</span>`:''}</div>
     <div class="lvlbar"><i style="width:${pct}%"></i></div><div style="font-size:12px;font-weight:800;opacity:.75;margin-top:4px">${S.xp} XP · ${r.to-S.xp} para el siguiente rango</div></div></div>
   <div class="goal">${ring(gp)}<div style="flex:1"><h3>${gp>=1?'¡Meta diaria cumplida!':'Meta diaria'}</h3><div style="font-weight:800;opacity:.85;font-size:14px">${S.day.xp} / ${S.goal} XP hoy · ${S.day.missions} ${S.day.missions===1?'misión':'misiones'}</div><div class="week">${week}</div></div></div>
-  ${homeExamCard()}
+  ${newsCard()}${homeExamCard()}
   <div class="mission">
     <h2>${S.day.missions?'¡Otra misión!':'Nueva misión'}</h2>
     <div class="msel">${[{id:'mix',name:'🎲 Variado'}].concat(SUBJECTS).map(s=>`<button data-ms="${s.id}" class="${(S.msub||'mix')===s.id?'on':''}">${esc(s.name)}</button>`).join('')}</div>
@@ -401,7 +401,7 @@ function home(){
   if(S.msub&&S.msub!=='mix'&&!subj(S.msub))S.msub='mix';
   document.getElementById('go').onclick=()=>startQuiz(buildMission(S.perMission,S.msub&&S.msub!=='mix'?S.msub:null),'mision');
   document.getElementById('sb').onclick=subjects;document.getElementById('sh').onclick=shop;document.getElementById('avb').onclick=shop;document.getElementById('lg').onclick=achievements;document.getElementById('al').onclick=album;document.getElementById('pa').onclick=pinGate;{const sw=document.getElementById('sw');if(sw)sw.onclick=pickStudent;const lo=document.getElementById('lo');if(lo)lo.onclick=logout;}
-  const ch=document.getElementById('chest');if(ch)ch.onclick=openChest;bindExamBtns();
+  const ch=document.getElementById('chest');if(ch)ch.onclick=openChest;bindExamBtns();bindNews();
 }
 function openChest(){
   const g=R(20,45),s=pickSticker();S.gems+=g;S.stickers[s]=(S.stickers[s]||0)+1;S.day.chest=true;Store.saveState(S);beep('win');
@@ -1264,6 +1264,9 @@ async function bootStudent(id){
   S=migrate(Object.assign(blank(),JSON.parse(JSON.stringify(saved||{}))));
   if(!saved){S.name=all.name||S.name;Store.saveState(S)}
   buildRegistry(all.temas||[]);ensureDay();
+  {const tIds=(all.temas||[]).map(t=>t.id),eIds=EXAMS.map(e=>e.id);
+   if(!S.seen){S.seen={t:tIds,e:eIds};Store.saveState(S);NEWS=null}
+   else{const nt=(all.temas||[]).filter(t=>!S.seen.t.includes(t.id)),ne=EXAMS.filter(e=>!S.seen.e.includes(e.id));NEWS=(nt.length||ne.length)?{t:nt,e:ne,tIds,eIds}:null}}
   if(S.fix!==3){try{const ses=await Store.listSessions();if(ses&&ses.length)rebuildFromSessions(ses);S.fix=3;Store.saveState(S)}catch(e){}}
   streakNote=checkStreak();if(streakNote)Store.saveState(S);
   applyTheme();home();
@@ -1278,34 +1281,35 @@ async function start(){
 /* ---------- panel de administración ---------- */
 let ADM=null;
 const admBtn='class="btn sm ghost" style="background:#efeaff;color:#5b3fd6;box-shadow:0 4px 0 #d8cfff"';
-async function adminView(tab){if(typeof tab!=='string')tab='alumnas';
+async function adminView(tab){if(typeof tab!=='string')tab='uso';
   $app.innerHTML=`<div class="notice">Cargando…</div>`;
   try{ADM=await API.get('/api/admin?action=overview')}catch(e){$app.innerHTML=`<div class="notice">${esc(e.message)}</div>`;return}
-  const tabs=[['alumnas','Alumnas'],['padres','Padres'],['temas','Temas'],['examenes','Exámenes'],['importar','Importar']];
+  const tabs=[['uso','Uso'],['alumnas','Alumnas'],['padres','Padres'],['temas','Temas'],['examenes','Exámenes'],['importar','Importar']];
   $app.innerHTML=`<div class="row" style="margin-bottom:10px"><button class="xbtn" id="back">‹</button><h2 style="font-size:28px;flex:1">Administración</h2></div>
   <div class="tabs">${tabs.map(([k,n])=>`<button class="${k===tab?'on':''}" data-at="${k}">${n}</button>`).join('')}</div><div id="ab" style="color:var(--ink)"></div>`;
   document.getElementById('back').onclick=pickStudent;
   $app.querySelectorAll('[data-at]').forEach(b=>b.onclick=()=>adminView(b.dataset.at));
-  ({alumnas:admStudents,padres:admParents,temas:admTemas,examenes:admExams,importar:admImport})[tab](document.getElementById('ab'));
+  ({uso:admUsage,alumnas:admStudents,padres:admParents,temas:admTemas,examenes:admExams,importar:admImport})[tab](document.getElementById('ab'));
 }
 const card=(t,h)=>`<div class="section card"><h3>${t}</h3>${h}</div>`;
 const inp=(id,ph,type)=>`<input class="tinput" id="${id}" placeholder="${ph}" ${type?`type="${type}"`:''} autocapitalize="off" spellcheck="false" style="margin:4px 0;font-size:16px;padding:10px 12px">`;
-async function run(fn,okMsg,tab){try{await fn();toast(okMsg);adminView(tab)}catch(e){toast(e.message)}}
+async function run(fn,okMsg,tab){try{const r=await fn();await adminView(tab);if(r&&r.generated)showCode(r.who,r.generated);else toast(okMsg)}catch(e){toast(e.message)}}
+function showCode(who,code){const m=document.createElement('div');m.className='modal';m.innerHTML=`<div class="card" style="text-align:center;color:var(--ink)"><h3 style="font-size:22px">Contraseña de ${esc(who)}</h3><div style="font-family:'Baloo 2';font-size:44px;font-weight:800;letter-spacing:6px;margin:10px 0">${esc(code)}</div><p class="muted" style="font-weight:700">Apúntala ahora: no se vuelve a mostrar. Si se pierde, se cambia desde «Contraseña».</p><button class="btn green" style="width:100%" id="ok">Apuntada</button></div>`;document.body.appendChild(m);m.querySelector('#ok').onclick=()=>m.remove()}
 function admStudents(el){const S_=ADM.students;
   el.innerHTML=card('Alumnas',S_.length?`<table class="ptable"><tr><th>Nombre</th><th>Usuario</th><th>XP</th><th>Temas</th><th>Exámenes</th><th>Última actividad</th><th></th></tr>${S_.map(s=>`<tr><td><b>${esc(s.name)}</b></td><td>${esc(s.username||'—')}</td><td>${s.xp||0}</td><td>${s.temas}</td><td>${s.examenes}</td><td>${s.last?rel(+s.last):'—'}</td>
     <td><button ${admBtn} data-go="${s.id}">Entrar</button> <button ${admBtn} data-pw="${esc(s.username||'')}">Contraseña</button></td></tr>`).join('')}</table>`:'<p class="muted">Aún no hay alumnas.</p>')+
-  card('Nueva alumna',`${inp('nn','Nombre (lo que verá en la app, p. ej. Lucía)')}${inp('nu','Usuario para entrar (sin espacios)')}${inp('np','Contraseña (mínimo 6)','password')}
+  card('Nueva alumna',`${inp('nn','Nombre (lo que verá en la app, p. ej. Lucía)')}${inp('nu','Usuario para entrar (sin espacios)')}${inp('np','Contraseña (déjala vacía y la app pone 4 cifras)','password')}
     <label style="font-weight:700;display:block;margin:6px 0"><input type="checkbox" id="na" checked> Asignarle todos los temas de la biblioteca</label><button class="btn sm" id="nc">Crear alumna</button>`);
   el.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>bootStudent(+b.dataset.go));
-  el.querySelectorAll('[data-pw]').forEach(b=>b.onclick=()=>{const p=prompt('Nueva contraseña para '+b.dataset.pw+' (mínimo 6 caracteres):');if(p)run(()=>API.admin('setPassword',{username:b.dataset.pw,password:p}),'Contraseña cambiada','alumnas')});
-  el.querySelector('#nc').onclick=()=>run(()=>API.admin('createStudent',{name:el.querySelector('#nn').value,username:el.querySelector('#nu').value,password:el.querySelector('#np').value,allTemas:el.querySelector('#na').checked}),'Alumna creada','alumnas')}
+  el.querySelectorAll('[data-pw]').forEach(b=>b.onclick=()=>{const p=prompt('Nueva contraseña para '+b.dataset.pw+' (mínimo 4 caracteres):');if(p)run(()=>API.admin('setPassword',{username:b.dataset.pw,password:p}),'Contraseña cambiada','alumnas')});
+  el.querySelector('#nc').onclick=()=>run(async()=>{const u=el.querySelector('#nu').value;const r=await API.admin('createStudent',{name:el.querySelector('#nn').value,username:u,password:el.querySelector('#np').value,allTemas:el.querySelector('#na').checked});return Object.assign(r,{who:u})},'Alumna creada','alumnas')}
 function admParents(el){const P=ADM.parents,S_=ADM.students;const chk=(cls,sel)=>S_.map(s=>`<label style="font-weight:700;margin-right:12px"><input type="checkbox" class="${cls}" value="${s.id}" ${sel.includes(s.id)?'checked':''}> ${esc(s.name)}</label>`).join('');
   el.innerHTML=card('Padres y madres',`<p class="muted" style="font-size:13px;margin:0 0 8px">Cada adulto solo ve la zona de adultos de las alumnas que tenga marcadas.</p>`+(P.length?P.map(p=>`<div class="exprow" data-p="${p.id}"><b>${esc(p.name||p.username)}</b> <span class="muted">(${esc(p.username)})</span><div style="margin:6px 0">${chk('pl',p.students)}</div><button ${admBtn} data-save>Guardar</button> <button ${admBtn} data-pw="${esc(p.username)}">Contraseña</button> <button ${admBtn} data-del="${esc(p.username)}">Borrar</button></div>`).join(''):'<p class="muted">Aún no hay cuentas de padres.</p>'))+
-  card('Nueva cuenta de padre o madre',`${inp('pn','Nombre')}${inp('pu','Usuario (sin espacios)')}${inp('pp','Contraseña (mínimo 6)','password')}<div style="margin:6px 0">${chk('pnew',[])}</div><button class="btn sm" id="pc">Crear cuenta</button>`);
+  card('Nueva cuenta de padre o madre',`${inp('pn','Nombre')}${inp('pu','Usuario (sin espacios)')}${inp('pp','Contraseña (déjala vacía y la app pone 6 cifras)','password')}<div style="margin:6px 0">${chk('pnew',[])}</div><button class="btn sm" id="pc">Crear cuenta</button>`);
   el.querySelectorAll('[data-save]').forEach(b=>{const row=b.closest('[data-p]');b.onclick=()=>run(()=>API.admin('linkParent',{parentId:+row.dataset.p,students:[...row.querySelectorAll('.pl:checked')].map(x=>+x.value)}),'Guardado','padres')});
   el.querySelectorAll('[data-pw]').forEach(b=>b.onclick=()=>{const p=prompt('Nueva contraseña para '+b.dataset.pw+':');if(p)run(()=>API.admin('setPassword',{username:b.dataset.pw,password:p}),'Contraseña cambiada','padres')});
   el.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{if(confirmBox('¿Borrar la cuenta '+b.dataset.del+'?'))run(()=>API.admin('deleteUser',{username:b.dataset.del}),'Cuenta borrada','padres')});
-  el.querySelector('#pc').onclick=()=>run(()=>API.admin('createParent',{name:el.querySelector('#pn').value,username:el.querySelector('#pu').value,password:el.querySelector('#pp').value,students:[...el.querySelectorAll('.pnew:checked')].map(x=>+x.value)}),'Cuenta creada','padres')}
+  el.querySelector('#pc').onclick=()=>run(async()=>{const u=el.querySelector('#pu').value;const r=await API.admin('createParent',{name:el.querySelector('#pn').value,username:u,password:el.querySelector('#pp').value,students:[...el.querySelectorAll('.pnew:checked')].map(x=>+x.value)});return Object.assign(r,{who:u})},'Cuenta creada','padres')}
 function confirmBox(m){return window.confirm(m)}
 function admTemas(el){const T=ADM.temas,S_=ADM.students,A=ADM.assign;const has=(sid,tid)=>A.some(a=>a.student_id===sid&&a.tema_id===tid);
   const groups={};T.forEach(t=>{(groups[t.asignatura]=groups[t.asignatura]||[]).push(t)});
@@ -1315,14 +1319,14 @@ function admTemas(el){const T=ADM.temas,S_=ADM.students,A=ADM.assign;const has=(
   const sa=el.querySelector('#sa');if(sa)sa.onclick=()=>run(async()=>{for(const s of S_)await API.admin('setAssign',{studentId:s.id,temas:[...el.querySelectorAll(`.as[data-s="${s.id}"]:checked`)].map(x=>x.value)})},'Asignaciones guardadas','temas');
   el.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{if(confirmBox('¿Borrar el tema de la biblioteca? Se quita a todas las alumnas.'))run(()=>API.admin('deleteTema',{id:b.dataset.del}),'Tema borrado','temas')})}
 async function admExams(el,sid){const S_=ADM.students;if(!S_.length){el.innerHTML=card('Exámenes','<p class="muted">Crea primero una alumna.</p>');return}
-  sid=sid||S_[0].id;let ex=[];try{ex=(await API.admin('getExams',{studentId:sid})).exams}catch(e){}
+  sid=sid||'all';let ex=[];try{ex=(await API.admin('getExams',{studentId:sid})).exams}catch(e){}
   ex.sort((a,b)=>(a.fecha||'9999')<(b.fecha||'9999')?-1:1);
   let tpl=[];try{tpl=(await (await fetch('/seed.json')).json()).examenes||[]}catch(e){}
-  el.innerHTML=card('Exámenes de',`<select id="es" class="tinput" style="font-size:16px;padding:8px">${S_.map(s=>`<option value="${s.id}" ${s.id===sid?'selected':''}>${esc(s.name)}</option>`).join('')}</select>
-    ${ex.length?ex.map(e=>`<div class="exprow" data-e="${esc(e.id)}"><b>${esc(e.asignatura)}</b> · ${esc(e.titulo)}<div class="row" style="gap:10px;flex-wrap:wrap;margin-top:6px;font-weight:700"><label>Fecha <input type="date" class="ef" value="${e.fecha||''}"></label><button ${admBtn} data-sv>Guardar fecha</button><button ${admBtn} data-dl>Quitar</button></div></div>`).join(''):'<p class="muted">Esta alumna no tiene exámenes.</p>'}`)+
-    card('Añadir exámenes de la plantilla',tpl.length?tpl.map(t=>`<label style="display:block;font-weight:700;margin:4px 0"><input type="checkbox" class="tp" value="${esc(t.id)}" ${ex.some(e=>e.id===t.id)?'disabled':''}> ${esc(t.asignatura)} · ${esc(t.titulo)}</label>`).join('')+`<button class="btn sm" id="ta" style="margin-top:8px">Añadir los marcados (sin fecha)</button>`:'<p class="muted">No hay plantilla.</p>');
-  el.querySelector('#es').onchange=e=>admExams(el,+e.target.value);
-  el.querySelectorAll('[data-sv]').forEach(b=>{const row=b.closest('[data-e]');b.onclick=async()=>{const e=ex.find(x=>x.id===row.dataset.e);const f=row.querySelector('.ef').value;if(f)e.fecha=f;else delete e.fecha;try{await API.admin('setExams',{studentId:sid,exams:[e]});toast('Fecha guardada')}catch(err){toast(err.message)}}});
+  el.innerHTML=card('Exámenes',`<p class="muted" style="font-size:13px;margin:0 0 8px">Con «Todas las alumnas», lo que cambies se aplica a todas. Si alguna necesita otra fecha, elígela a ella.</p><select id="es" class="tinput" style="font-size:16px;padding:8px"><option value="all" ${sid==='all'?'selected':''}>Todas las alumnas</option>${S_.map(s=>`<option value="${s.id}" ${s.id===sid?'selected':''}>${esc(s.name)}</option>`).join('')}</select>
+    ${ex.length?ex.map(e=>`<div class="exprow" data-e="${esc(e.id)}"><b>${esc(e.asignatura)}</b> · ${esc(e.titulo)}<div class="row" style="gap:10px;flex-wrap:wrap;margin-top:6px;font-weight:700"><label>Fecha <input type="date" class="ef" value="${e.fecha||''}"></label><button ${admBtn} data-sv>Guardar fecha</button><button ${admBtn} data-dl>Quitar</button></div></div>`).join(''):'<p class="muted">No hay exámenes.</p>'}`)+
+    card('Añadir exámenes de la plantilla',tpl.length?tpl.map(t=>`<label style="display:block;font-weight:700;margin:4px 0"><input type="checkbox" class="tp" value="${esc(t.id)}" ${sid!=='all'&&ex.some(e=>e.id===t.id)?'disabled':''}> ${esc(t.asignatura)} · ${esc(t.titulo)}${sid==='all'&&ex.some(e=>e.id===t.id)?' <span class="muted">(ya lo tiene alguna)</span>':''}</label>`).join('')+`<button class="btn sm" id="ta" style="margin-top:8px">Añadir los marcados</button>`:'<p class="muted">No hay plantilla.</p>');
+  el.querySelector('#es').onchange=e=>admExams(el,e.target.value==='all'?'all':+e.target.value);
+  el.querySelectorAll('[data-sv]').forEach(b=>{const row=b.closest('[data-e]');b.onclick=async()=>{const e=Object.assign({},ex.find(x=>x.id===row.dataset.e));const f=row.querySelector('.ef').value;if(f)e.fecha=f;else delete e.fecha;try{await API.admin('setExams',{studentId:sid,exams:[e],clearFecha:!f});toast('Fecha guardada')}catch(err){toast(err.message)}}});
   el.querySelectorAll('[data-dl]').forEach(b=>{const row=b.closest('[data-e]');b.onclick=async()=>{if(!confirmBox('¿Quitar este examen?'))return;try{await API.admin('deleteExam',{studentId:sid,id:row.dataset.e});admExams(el,sid)}catch(err){toast(err.message)}}});
   const ta=el.querySelector('#ta');if(ta)ta.onclick=async()=>{const sel=[...el.querySelectorAll('.tp:checked')].map(x=>x.value);const add=tpl.filter(t=>sel.includes(t.id));if(!add.length)return;try{await API.admin('setExams',{studentId:sid,exams:add});toast('Exámenes añadidos');admExams(el,sid)}catch(err){toast(err.message)}}}
 function admImport(el){const S_=ADM.students;const opts=S_.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('');
@@ -1334,5 +1338,17 @@ function admImport(el){const S_=ADM.students;const opts=S_.map(s=>`<option value
   el.querySelector('#tf').onchange=async e=>{const f=e.target.files[0];if(f)el.querySelector('#tt').value=await f.text()};
   el.querySelector('#ti').onclick=()=>run(async()=>{let d;try{d=JSON.parse(el.querySelector('#tt').value)}catch(e){throw new Error('El texto no es un JSON válido')}const r=await API.admin('importTemas',{temas:Array.isArray(d)?d:(d.temas||[d]),assignTo:[...el.querySelectorAll('.ia:checked')].map(x=>+x.value)});toast(r.n+' temas importados')},'Hecho','temas');
   el.querySelector('#pi').onclick=()=>run(async()=>{const f=el.querySelector('#pf').files[0];if(!f)throw new Error('Elige el archivo');const d=JSON.parse(await f.text());await API.admin('importProgress',{studentId:+el.querySelector('#ps').value,data:d})},'Progreso importado','alumnas')}
+
+function admUsage(el){const U=ADM.usage||[],S_=ADM.students,P=ADM.parents,ia=ADM.ia||{hoy:0,mes:0};
+  const when=t=>t?rel(new Date(t).getTime()):'nunca';const nm=id=>(S_.find(s=>s.id===id)||{}).name||'';
+  el.innerHTML=card('Alumnas',`<div style="overflow-x:auto"><table class="ptable"><tr><th>Alumna</th><th>Última entrada</th><th>Entradas</th><th>Días activa (30 d)</th><th>7 días</th><th>Total</th><th>IA (30 d)</th></tr>${U.map(u=>`<tr><td><b>${esc(nm(u.student_id))}</b></td><td>${when(u.last_login)}</td><td>${u.logins||0}</td><td>${u.dias30}</td><td>${u.ses7} misiones · ${u.preg7} preg. · ${u.min7} min</td><td>${u.sestot} misiones · ${u.pregtot} preg. · ${u.mintot} min</td><td>${u.ia30}</td></tr>`).join('')}</table></div>
+    <p class="muted" style="font-size:12px;margin:8px 0 0">«Entradas» cuenta las veces que inició sesión con su usuario. Si entra a través de la cuenta de su padre o madre, cuenta en la de ellos.</p>`)+
+  card('Padres y madres',P.length?`<div style="overflow-x:auto"><table class="ptable"><tr><th>Cuenta</th><th>Hijas</th><th>Última entrada</th><th>Entradas</th><th>IA (30 d)</th></tr>${P.map(p=>`<tr><td><b>${esc(p.name||p.username)}</b></td><td>${p.students.map(nm).map(esc).join(', ')||'—'}</td><td>${when(p.last_login)}</td><td>${p.logins||0}</td><td>${p.ia30}</td></tr>`).join('')}</table></div>`:'<p class="muted">Aún no hay cuentas de padres.</p>')+
+  card('Uso de la IA',`<div class="pgrid"><div class="kpi"><span>Hoy</span><b>${ia.hoy}</b><span>llamadas</span></div><div class="kpi"><span>Últimos 30 días</span><b>${ia.mes}</b><span>llamadas</span></div></div>`)}
+
+let NEWS=null;
+function newsCard(){if(!NEWS)return '';const items=NEWS.t.map(t=>`📚 Tema nuevo de <b>${esc(t.asignatura||'')}</b>: ${esc(t.titulo)}`).concat(NEWS.e.map(e=>`📝 Examen nuevo: <b>${esc(e.asignatura)}</b> · ${esc(e.titulo)}`));
+  return `<div class="exhome" style="border-color:#ffc23d;background:#ffc23d22"><div style="font-size:34px">🎉</div><div style="flex:1"><div style="font-family:'Baloo 2';font-weight:800;font-size:19px">¡Novedades!</div><div style="font-weight:700;font-size:14px;line-height:1.5">${items.join('<br>')}</div></div><button class="btn sm" id="newsok">¡Vale!</button></div>`}
+function bindNews(){const b=document.getElementById('newsok');if(b)b.onclick=()=>{S.seen={t:NEWS.tIds,e:NEWS.eIds};NEWS=null;Store.saveState(S);home()}}
 
 start();

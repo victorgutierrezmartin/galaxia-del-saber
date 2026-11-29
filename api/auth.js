@@ -28,6 +28,7 @@ export default wrap(async (req, res) => {
     throw fail(401, 'Usuario o contraseña incorrectos');
   }
   tries.delete(username);
+  await sql`update users set last_login = now(), logins = logins + 1 where id = ${u.id}`;
   setSession(res, u);
   res.json({ ok: true });
 });
