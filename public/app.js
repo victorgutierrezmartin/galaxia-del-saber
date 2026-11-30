@@ -378,7 +378,7 @@ function home(){
     <div class="row" style="margin-top:6px;flex-wrap:wrap;gap:8px"><span class="pill">🏅 ${r.name}</span><span class="pill">🔥 ${S.streak.n}</span><span class="pill">💎 ${S.gems}</span>${S.freezes?`<span class="pill">🧊 ${S.freezes}</span>`:''}${boostOn()?`<span class="boost">⚡ Doble XP</span>`:''}</div>
     <div class="lvlbar"><i style="width:${pct}%"></i></div><div style="font-size:12px;font-weight:800;opacity:.75;margin-top:4px">${S.xp} XP · ${r.to-S.xp} para el siguiente rango</div></div></div>
   <div class="goal">${ring(gp)}<div style="flex:1"><h3>${gp>=1?'¡Meta diaria cumplida!':'Meta diaria'}</h3><div style="font-weight:800;opacity:.85;font-size:14px">${S.day.xp} / ${S.goal} XP hoy · ${S.day.missions} ${S.day.missions===1?'misión':'misiones'}</div><div class="week">${week}</div></div></div>
-  ${newsCard()}${homeExamCard()}
+  ${newsCard()}${tipCard()}${homeExamCard()}
   <div class="mission">
     <h2>${S.day.missions?'¡Otra misión!':'Nueva misión'}</h2>
     <div class="msel">${[{id:'mix',name:'🎲 Variado'}].concat(SUBJECTS).map(s=>`<button data-ms="${s.id}" class="${(S.msub||'mix')===s.id?'on':''}">${esc(s.name)}</button>`).join('')}</div>
@@ -395,13 +395,13 @@ function home(){
     <button class="tile" id="lg">Logros<small>${Object.values(S.ach).reduce((a,b)=>a+b,0)} medallas</small></button>
     <button class="tile" id="al">Mi álbum<small>${Object.keys(S.stickers).length} de ${STICKERS.length} cromos</small></button>
   </div>
-  <div style="text-align:center;margin-top:22px;display:flex;gap:18px;justify-content:center;flex-wrap:wrap"><button class="link" id="pa">Zona de adultos</button>${isAdult()?'<button class="link" id="sw">Cambiar de alumna</button>':''}<button class="link" id="lo">Salir</button></div>`;
+  <div style="text-align:center;margin-top:22px;display:flex;gap:18px;justify-content:center;flex-wrap:wrap"><button class="link" id="pa">Zona de adultos</button>${isAdult()?'<button class="link" id="sw">Cambiar de alumna</button><button class="link" id="lo">Salir</button>':''}</div>`;
   streakNote=null;
   $app.querySelectorAll('[data-ms]').forEach(b=>b.onclick=()=>{S.msub=b.dataset.ms;Store.saveState(S);home()});
   if(S.msub&&S.msub!=='mix'&&!subj(S.msub))S.msub='mix';
   document.getElementById('go').onclick=()=>startQuiz(buildMission(S.perMission,S.msub&&S.msub!=='mix'?S.msub:null),'mision');
   document.getElementById('sb').onclick=subjects;document.getElementById('sh').onclick=shop;document.getElementById('avb').onclick=shop;document.getElementById('lg').onclick=achievements;document.getElementById('al').onclick=album;document.getElementById('pa').onclick=pinGate;{const sw=document.getElementById('sw');if(sw)sw.onclick=pickStudent;const lo=document.getElementById('lo');if(lo)lo.onclick=logout;}
-  const ch=document.getElementById('chest');if(ch)ch.onclick=openChest;bindExamBtns();bindNews();
+  const ch=document.getElementById('chest');if(ch)ch.onclick=openChest;bindExamBtns();bindNews();bindTip();
 }
 function openChest(){
   const g=R(20,45),s=pickSticker();S.gems+=g;S.stickers[s]=(S.stickers[s]||0)+1;S.day.chest=true;Store.saveState(S);beep('win');
@@ -1096,18 +1096,19 @@ async function parent(scope){
       <button class="btn sm" id="sv">Guardar ajustes</button>
       <button class="btn sm ghost" style="background:#efeaff;color:#5b3fd6;box-shadow:0 4px 0 #d8cfff" id="cp">Copiar resumen</button>
       <button class="btn sm ghost" style="background:#efeaff;color:#5b3fd6;box-shadow:0 4px 0 #d8cfff" id="np">Cambiar PIN</button>
+      <button class="btn sm ghost" style="background:#efeaff;color:#5b3fd6;box-shadow:0 4px 0 #d8cfff" id="lo2">Cerrar sesión en este dispositivo</button>
       <button class="btn sm ghost" style="background:#fde8e8;color:#b03434;box-shadow:0 4px 0 #f3c4c4" id="rs">Borrar progreso</button>
     </div></div>`:''}`;
   document.getElementById('back').onclick=()=>{PITEMS=[];home()};
   $app.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{parent(b.dataset.tab);window.scrollTo(0,0)});
-  document.getElementById('aib').onclick=e=>runAI(e.currentTarget,scope);
+  document.getElementById('aib').onclick=e=>runAI(e.currentTarget,scope);autoReport(scope);
   $app.querySelectorAll('.seg').forEach(sg=>sg.querySelectorAll('button').forEach(b=>b.onclick=()=>{const g=sg.dataset.g,f=b.dataset.f;if(f==='on')delete S.focus[g];else S.focus[g]=f;Store.saveState(S);sg.querySelectorAll('button').forEach(x=>{x.className=x.dataset.f===f?('on'+(f==='prio'?' p':f==='off'?' o':'')):''})}));
   if(scope!=='all')return;
   bindExamParent();bindTrip();
   document.getElementById('sv').onclick=()=>{S.name=document.getElementById('nm').value.trim()||S.name;S.perMission=+document.getElementById('pm').value;S.goal=+document.getElementById('gl').value;S.sound=document.getElementById('snd').checked;Store.saveState(S);toast('Ajustes guardados')};
   document.getElementById('np').onclick=()=>{S.pin='';pinGate()};
   document.getElementById('cp').onclick=async()=>{try{await navigator.clipboard.writeText(summaryText(PITEMS));toast('Resumen copiado')}catch(e){toast('No se pudo copiar')}};
-  document.getElementById('rs').onclick=()=>{const m=document.createElement('div');m.className='modal';m.innerHTML=`<div class="card"><h3 style="font-size:24px">¿Borrar todo el progreso?</h3><p class="muted" style="font-weight:700">Se pierden XP, gemas, cromos, compras, racha, estadísticas, informes y sesiones. Las fichas cargadas se mantienen. No se puede deshacer.</p><div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn sm ghost" style="background:#eee;color:var(--ink)" id="no">Cancelar</button><button class="btn sm" style="background:var(--ko);box-shadow:0 4px 0 #a33" id="si">Borrar</button></div></div>`;document.body.appendChild(m);m.querySelector('#no').onclick=()=>m.remove();m.querySelector('#si').onclick=async()=>{m.remove();const keep={name:S.name,pin:S.pin,sound:S.sound,perMission:S.perMission,goal:S.goal,focus:S.focus};S=Object.assign(blank(),keep);applyTheme();await Store.saveState(S);await Store.clearAll();PITEMS=[];toast('Progreso borrado');home()}};
+  {const l2=document.getElementById('lo2');if(l2)l2.onclick=logout;}document.getElementById('rs').onclick=()=>{const m=document.createElement('div');m.className='modal';m.innerHTML=`<div class="card"><h3 style="font-size:24px">¿Borrar todo el progreso?</h3><p class="muted" style="font-weight:700">Se pierden XP, gemas, cromos, compras, racha, estadísticas, informes y sesiones. Las fichas cargadas se mantienen. No se puede deshacer.</p><div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn sm ghost" style="background:#eee;color:var(--ink)" id="no">Cancelar</button><button class="btn sm" style="background:var(--ko);box-shadow:0 4px 0 #a33" id="si">Borrar</button></div></div>`;document.body.appendChild(m);m.querySelector('#no').onclick=()=>m.remove();m.querySelector('#si').onclick=async()=>{m.remove();const keep={name:S.name,pin:S.pin,sound:S.sound,perMission:S.perMission,goal:S.goal,focus:S.focus};S=Object.assign(blank(),keep);applyTheme();await Store.saveState(S);await Store.clearAll();PITEMS=[];toast('Progreso borrado');home()}};
 }
 /* ===================== exámenes ===================== */
 let EXAMS=[];
@@ -1297,10 +1298,11 @@ async function run(fn,okMsg,tab){try{const r=await fn();await adminView(tab);if(
 function showCode(who,code){const m=document.createElement('div');m.className='modal';m.innerHTML=`<div class="card" style="text-align:center;color:var(--ink)"><h3 style="font-size:22px">Contraseña de ${esc(who)}</h3><div style="font-family:'Baloo 2';font-size:44px;font-weight:800;letter-spacing:6px;margin:10px 0">${esc(code)}</div><p class="muted" style="font-weight:700">Apúntala ahora: no se vuelve a mostrar. Si se pierde, se cambia desde «Contraseña».</p><button class="btn green" style="width:100%" id="ok">Apuntada</button></div>`;document.body.appendChild(m);m.querySelector('#ok').onclick=()=>m.remove()}
 function admStudents(el){const S_=ADM.students;
   el.innerHTML=card('Alumnas',S_.length?`<table class="ptable"><tr><th>Nombre</th><th>Usuario</th><th>XP</th><th>Temas</th><th>Exámenes</th><th>Última actividad</th><th></th></tr>${S_.map(s=>`<tr><td><b>${esc(s.name)}</b></td><td>${esc(s.username||'—')}</td><td>${s.xp||0}</td><td>${s.temas}</td><td>${s.examenes}</td><td>${s.last?rel(+s.last):'—'}</td>
-    <td><button ${admBtn} data-go="${s.id}">Entrar</button> <button ${admBtn} data-pw="${esc(s.username||'')}">Contraseña</button></td></tr>`).join('')}</table>`:'<p class="muted">Aún no hay alumnas.</p>')+
+    <td><button ${admBtn} data-go="${s.id}">Entrar</button> <button ${admBtn} data-pw="${esc(s.username||'')}">Contraseña</button> ${s.haspin?`<button ${admBtn} data-np="${s.id}">Quitar PIN</button>`:'<span class="muted" style="font-size:12px">sin PIN</span>'}</td></tr>`).join('')}</table>`:'<p class="muted">Aún no hay alumnas.</p>')+
   card('Nueva alumna',`${inp('nn','Nombre (lo que verá en la app, p. ej. Lucía)')}${inp('nu','Usuario para entrar (sin espacios)')}${inp('np','Contraseña (déjala vacía y la app pone 4 cifras)','password')}
     <label style="font-weight:700;display:block;margin:6px 0"><input type="checkbox" id="na" checked> Asignarle todos los temas de la biblioteca</label><button class="btn sm" id="nc">Crear alumna</button>`);
   el.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>bootStudent(+b.dataset.go));
+  el.querySelectorAll('[data-np]').forEach(b=>b.onclick=()=>{if(confirmBox('¿Quitar el PIN de la zona de adultos? La familia creará uno nuevo la próxima vez que entre.'))run(()=>API.admin('resetPin',{studentId:+b.dataset.np}),'PIN quitado','alumnas')});
   el.querySelectorAll('[data-pw]').forEach(b=>b.onclick=()=>{const p=prompt('Nueva contraseña para '+b.dataset.pw+'. Déjala vacía y la app pone una de 4 cifras:');if(p!==null)run(async()=>Object.assign(await API.admin('setPassword',{username:b.dataset.pw,password:p}),{who:b.dataset.pw}),'Contraseña cambiada','alumnas')});
   el.querySelector('#nc').onclick=()=>run(async()=>{const u=el.querySelector('#nu').value;const r=await API.admin('createStudent',{name:el.querySelector('#nn').value,username:u,password:el.querySelector('#np').value,allTemas:el.querySelector('#na').checked});return Object.assign(r,{who:u})},'Alumna creada','alumnas')}
 function admParents(el){const P=ADM.parents,S_=ADM.students;const chk=(cls,sel)=>S_.map(s=>`<label style="font-weight:700;margin-right:12px"><input type="checkbox" class="${cls}" value="${s.id}" ${sel.includes(s.id)?'checked':''}> ${esc(s.name)}</label>`).join('');
@@ -1350,5 +1352,23 @@ let NEWS=null;
 function newsCard(){if(!NEWS)return '';const items=NEWS.t.map(t=>`📚 Tema nuevo de <b>${esc(t.asignatura||'')}</b>: ${esc(t.titulo)}`).concat(NEWS.e.map(e=>`📝 Examen nuevo: <b>${esc(e.asignatura)}</b> · ${esc(e.titulo)}`));
   return `<div class="exhome" style="border-color:#ffc23d;background:#ffc23d22"><div style="font-size:34px">🎉</div><div style="flex:1"><div style="font-family:'Baloo 2';font-weight:800;font-size:19px">¡Novedades!</div><div style="font-weight:700;font-size:14px;line-height:1.5">${items.join('<br>')}</div></div><button class="btn sm" id="newsok">¡Vale!</button></div>`}
 function bindNews(){const b=document.getElementById('newsok');if(b)b.onclick=()=>{S.seen={t:NEWS.tIds,e:NEWS.eIds};NEWS=null;Store.saveState(S);home()}}
+
+// Consejo para la niña en la pantalla de inicio: sale de sus datos, sin IA
+let TIP=null;
+function tipCard(){TIP=null;const nm=S.name?esc(S.name)+', ':'';const sk=id=>SKM[id]&&SKM[id].name?esc(SKM[id].name):id;
+  const weakOf=ids=>ids.map(id=>[id,st(id)]).filter(([id,s])=>SKM[id]&&s.n>=3&&mastery(s)<0.75).sort((a,b)=>mastery(a[1])-mastery(b[1]));
+  let txt='',id=null;const ex=pendingExams()[0];
+  if(ex){const ids=examSkills(ex).filter(i=>SKM[i]);const w=weakOf(ids);const nuevo=ids.filter(i=>!st(i).n);const r=readiness(ex);
+    if(w.length){id=w[0][0];txt=`${nm}para el examen de <b>${esc(ex.asignatura)}</b> repasa <b>${sk(id)}</b>: es lo que más te está costando.`}
+    else if(nuevo.length){id=nuevo[0];txt=`${nm}para el examen de <b>${esc(ex.asignatura)}</b> todavía no has practicado <b>${sk(id)}</b>. ¡Pruébalo!`}
+    else if(r!==null&&r>=0.75)txt=`${nm}el examen de <b>${esc(ex.asignatura)}</b> lo llevas muy bien. Un repaso rápido y a por él.`}
+  if(!txt){const w=weakOf(ALL.map(s=>s.id)).filter(([i,s])=>mastery(s)<0.6);if(w.length){id=w[0][0];txt=`${nm}hoy te vendría bien repasar <b>${sk(id)}</b>, que últimamente fallas un poco.`}}
+  if(!txt)return '';TIP=id;
+  return `<div class="exhome" style="border-color:#7c5cff;background:#7c5cff18"><div style="font-size:34px">💡</div><div style="flex:1;font-weight:700;font-size:15px;line-height:1.45">${txt}</div>${id?'<button class="btn sm green" id="tipgo">Repasar</button>':''}</div>`}
+function bindTip(){const b=document.getElementById('tipgo');if(b&&TIP){const id=TIP;b.onclick=()=>startQuiz(Array(6).fill(id),'concepto:'+id)}}
+// Informe con IA: se genera solo al entrar en la zona de adultos si hay respuestas nuevas desde el último (solo el global, para gastar poco)
+const AUTO_TRIED=new Set();
+function autoReport(scope){if(scope!=='all'||!AI.fn||AUTO_TRIED.has(scope))return;const items=PITEMS.filter(i=>inScope(i,scope));const r=S.aiBy[scope];
+  if(!items.length||(r&&r.data&&r.n>=items.length))return;AUTO_TRIED.add(scope);const b=document.getElementById('aib');if(b)runAI(b,scope)}
 
 start();

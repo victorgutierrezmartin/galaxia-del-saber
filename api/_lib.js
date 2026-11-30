@@ -45,7 +45,7 @@ function verify(tok) {
   if (good.length !== mac.length || !crypto.timingSafeEqual(Buffer.from(good), Buffer.from(mac))) return null;
   try { const p = JSON.parse(Buffer.from(body, 'base64url').toString()); return p.exp > Date.now() ? p : null; } catch { return null; }
 }
-const DAYS = 60;
+const DAYS = 365;
 export function setSession(res, user) {
   if (!SECRET) throw Object.assign(new Error('Falta SESSION_SECRET'), { status: 500 });
   const tok = sign({ uid: user.id, role: user.role, exp: Date.now() + DAYS * 864e5 });

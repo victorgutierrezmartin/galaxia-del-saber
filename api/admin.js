@@ -19,7 +19,8 @@ export default wrap(async (req, res) => {
       (select count(*)::int from sessions x where x.student_id = s.id) as sesiones,
       (select max(ts) from sessions x where x.student_id = s.id) as last,
       (select count(*)::int from assign x where x.student_id = s.id) as temas,
-      (select count(*)::int from exams x where x.student_id = s.id) as examenes
+      (select count(*)::int from exams x where x.student_id = s.id) as examenes,
+      coalesce(s.state->>'pin', '') <> '' as haspin
       from students s order by s.id`;
     const usage = await sql`select s.id as student_id,
         u.last_login, u.logins,
@@ -81,6 +82,10 @@ export default wrap(async (req, res) => {
     const r = await sql`update users set pass_hash = ${bcrypt.hashSync(String(b.password), 10)} where username = ${username} returning id`;
     if (!r.length) throw fail(404, 'No existe ese usuario');
     return res.json({ ok: true, generated: gen ? b.password : undefined });
+  }
+  if (a === 'resetPin') {
+    await sql`update students set state = state - 'pin', updated = now() where id = ${Number(b.studentId)} and state is not null`;
+    return res.json({ ok: true });
   }
   if (a === 'renameStudent') {
     await sql`update students set name = ${clean(b.name)} where id = ${Number(b.studentId)}`;
