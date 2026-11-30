@@ -16,14 +16,21 @@ export function aiProvider() {
 }
 
 async function callAnthropic(prompt, maxTokens) {
-  const r = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
-    body: JSON.stringify({ model: process.env.AI_MODEL || 'claude-haiku-5-5', max_tokens: maxTokens, messages: [{ role: 'user', content: prompt }] }),
-  });
-  const j = await r.json();
+  const send = async (extra) => {
+    const r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
+      body: JSON.stringify(Object.assign({ model: process.env.AI_MODEL || 'claude-haiku-5-5', max_tokens: maxTokens, messages: [{ role: 'user', content: prompt }] }, extra)),
+    });
+    return { r, j: await r.json() };
+  };
+  // Sin razonamiento extendido: más barato y todo el presupuesto de tokens va a la respuesta
+  let { r, j } = await send({ thinking: { type: 'disabled' } });
+  if (!r.ok && r.status === 400) ({ r, j } = await send({}));
   if (!r.ok) { console.error(j); throw fail(502, 'Error de la IA'); }
-  return (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('');
+  const text = (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('');
+  if (!text.trim()) { console.error('IA sin texto', j.stop_reason, (j.content || []).map(c => c.type), j.usage); throw fail(502, 'La IA no ha respondido. Prueba otra vez.'); }
+  return text;
 }
 async function callOpenAI(prompt, maxTokens, json) {
   const payload = { model: process.env.AI_MODEL || process.env.OPENAI_MODEL || 'gpt-5-mini', messages: [{ role: 'user', content: prompt }], max_completion_tokens: maxTokens };
@@ -56,11 +63,11 @@ export default wrap(async (req, res) => {
   await sql`insert into ai_usage(day, user_id, n) values (current_date, ${u.id}, 1) on conflict (day, user_id) do update set n = ai_usage.n + 1`;
 
   const p = String(prompt).slice(0, MAX_PROMPT) + (json ? '\n\nResponde solo con un objeto JSON válido, sin texto antes ni después.' : '');
-  const maxTokens = json ? 1500 : 500;
+  const maxTokens = json ? 4000 : 1200;
   let text;
   try { text = prov === 'anthropic' ? await callAnthropic(p, maxTokens) : await callOpenAI(p, maxTokens, json); }
   catch (e) { await sql`update ai_usage set n = greatest(n - 1, 0) where day = current_date and user_id = ${u.id}`; throw e; }
   let out = text;
-  if (json) { const m = text.match(/\{[\s\S]*\}/); try { out = JSON.parse(m ? m[0] : text); } catch { throw fail(502, 'La IA no devolvió un informe válido. Prueba otra vez.'); } }
+  if (json) { const m = text.replace(/```(json)?/g, '').match(/\{[\s\S]*\}/); try { out = JSON.parse(m ? m[0] : text); } catch { throw fail(502, 'La IA no devolvió un informe válido. Prueba otra vez.'); } }
   res.json({ out });
 });
