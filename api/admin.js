@@ -73,11 +73,14 @@ export default wrap(async (req, res) => {
     return res.json({ ok: true });
   }
   if (a === 'setPassword') {
-    checkPass(b.password, 4);
     const username = uname(b.username);
+    const [u] = await sql`select role from users where username = ${username}`;
+    if (!u) throw fail(404, 'No existe ese usuario');
+    const gen = !b.password; if (gen) b.password = genPass(u.role === 'student' ? 4 : 6);
+    checkPass(b.password, 4);
     const r = await sql`update users set pass_hash = ${bcrypt.hashSync(String(b.password), 10)} where username = ${username} returning id`;
     if (!r.length) throw fail(404, 'No existe ese usuario');
-    return res.json({ ok: true });
+    return res.json({ ok: true, generated: gen ? b.password : undefined });
   }
   if (a === 'renameStudent') {
     await sql`update students set name = ${clean(b.name)} where id = ${Number(b.studentId)}`;
