@@ -12,7 +12,7 @@
      ]
    }
    ===================================================================== */
-const LSK='galaxia-mates-v1';
+const LSK=window.OFFLINE?'galaxia-off-'+((window.OFFLINE_SEED||{}).sid||0):'galaxia-mates-v1';
 function withTimeout(p,ms){return Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej({code:'timeout'}),ms))])}
 /* ===================== conexión con el servidor (Vercel) ===================== */
 const API={sid:null,me:null,
@@ -34,6 +34,20 @@ const Store={mode:'db',why:'',q:Promise.resolve(),cache:null,
   async saveExam(e){try{await API.send('/api/data?what=exam&student='+API.sid,'PUT',{exam:e});return true}catch(err){toast('No se pudo guardar el examen');return false}}
 };
 const AI={fn:null,async init(){this.fn=null;if(!API.me||!API.me.ai)return;const call=async(p,json)=>(await API.send('/api/ai','POST',{prompt:p,json})).out;const f=(p)=>call(p,false);f.json=(p)=>call(p,true);this.fn=f}};
+
+/* ===================== versión sin internet (archivo descargado) ===================== */
+if(window.OFFLINE){const OFF=window.OFFLINE_SEED||{};
+  const g=k=>{try{return JSON.parse(localStorage.getItem(LSK+k)||'null')}catch(e){return null}};
+  const put=(k,v)=>{try{localStorage.setItem(LSK+k,JSON.stringify(v))}catch(e){toast('No queda espacio para guardar en este dispositivo')}};
+  Object.assign(Store,{mode:'local',why:'offline',
+    async loadAll(){let st=g('-state');if(!st&&OFF.state){st=JSON.parse(JSON.stringify(OFF.state));st.offBase={xp:st.xp||0,gems:st.gems||0,missions:st.missions||0,answered:st.answered||0,ts:Date.now()};put('-state',st)}
+      return {name:OFF.name,state:st,temas:OFF.temas||[],exams:g('-exams')||OFF.exams||[]}},
+    saveState(st){put('-state',st);return Promise.resolve()},
+    async addSession(x){const a=g('-ses')||[];a.push(x);put('-ses',a)},
+    async listSessions(){return (OFF.sessions||[]).concat(g('-ses')||[])},
+    async clearAll(){},
+    async saveExam(e){const a=(await this.loadAll()).exams.slice();const i=a.findIndex(x=>x.id===e.id);if(i>=0)a[i]=e;else a.push(e);put('-exams',a);return true}});
+}
 const TTS={t:null,async init(){try{if(window.claude&&typeof window.claude.use==='function'){this.t=await Promise.race([window.claude.use('tts'),new Promise(r=>setTimeout(()=>r(null),10000))])}}catch(e){this.t=null}},
   ok(){return !!this.t||('speechSynthesis' in window)},
   async say(text,lang='es',rate=0.95){if(!text)return;if(this.t){try{await this.t.speak(String(text).slice(0,1900),{language:lang,rate});return}catch(e){if(e&&e.code==='not_granted')this.t=null}}
@@ -395,12 +409,12 @@ function home(){
     <button class="tile" id="lg">Logros<small>${Object.values(S.ach).reduce((a,b)=>a+b,0)} medallas</small></button>
     <button class="tile" id="al">Mi álbum<small>${Object.keys(S.stickers).length} de ${STICKERS.length} cromos</small></button>
   </div>
-  <div style="text-align:center;margin-top:22px;display:flex;gap:18px;justify-content:center;flex-wrap:wrap"><button class="link" id="pa">Zona de adultos</button>${isAdult()?'<button class="link" id="sw">Cambiar de alumna</button><button class="link" id="lo">Salir</button>':''}</div>`;
+  <div style="text-align:center;margin-top:22px;display:flex;gap:18px;justify-content:center;flex-wrap:wrap"><button class="link" id="pa">Zona de adultos</button>${window.OFFLINE?'':'<button class="link" id="dl">Descargar sin internet</button>'}${isAdult()?'<button class="link" id="sw">Cambiar de alumna</button><button class="link" id="lo">Salir</button>':''}</div>`;
   streakNote=null;
   $app.querySelectorAll('[data-ms]').forEach(b=>b.onclick=()=>{S.msub=b.dataset.ms;Store.saveState(S);home()});
   if(S.msub&&S.msub!=='mix'&&!subj(S.msub))S.msub='mix';
   document.getElementById('go').onclick=()=>startQuiz(buildMission(S.perMission,S.msub&&S.msub!=='mix'?S.msub:null),'mision');
-  document.getElementById('sb').onclick=subjects;document.getElementById('sh').onclick=shop;document.getElementById('avb').onclick=shop;document.getElementById('lg').onclick=achievements;document.getElementById('al').onclick=album;document.getElementById('pa').onclick=pinGate;{const sw=document.getElementById('sw');if(sw)sw.onclick=pickStudent;const lo=document.getElementById('lo');if(lo)lo.onclick=logout;}
+  document.getElementById('sb').onclick=subjects;document.getElementById('sh').onclick=shop;document.getElementById('avb').onclick=shop;document.getElementById('lg').onclick=achievements;document.getElementById('al').onclick=album;document.getElementById('pa').onclick=pinGate;{const dl=document.getElementById('dl');if(dl)dl.onclick=downloadOffline;const sw=document.getElementById('sw');if(sw)sw.onclick=pickStudent;const lo=document.getElementById('lo');if(lo)lo.onclick=logout;}
   const ch=document.getElementById('chest');if(ch)ch.onclick=openChest;bindExamBtns();bindNews();bindTip();
 }
 function openChest(){
@@ -1186,15 +1200,15 @@ function studyView(e,i){const L=e.estudio||[];if(!L.length)return;i=Math.max(0,M
 function tripPayload(){let ses=[];try{ses=JSON.parse(localStorage.getItem(LSK+'-ses')||'[]')}catch(e){}const st=JSON.parse(JSON.stringify(S));delete st.aiBy;return 'GALAXIA1:'+JSON.stringify({kind:'galaxia-viaje',v:1,base:S.offBase||{xp:0,gems:0,missions:0,answered:0},state:st,sessions:ses,at:Date.now()})}
 function tripSection(){
   if(window.OFFLINE){let n=0;try{n=JSON.parse(localStorage.getItem(LSK+'-ses')||'[]').length}catch(e){}
-    return `<div class="section card"><h3>✈️ Pasar el progreso del viaje a la app</h3><p class="muted" style="font-weight:700;margin:0 0 10px">Lleva ${n} ${n===1?'sesión':'sesiones'} en este dispositivo. Al volver: copia el código o guarda el archivo, abre la app normal en claude.ai, entra en la Zona de adultos y pulsa «Importar progreso del viaje».</p><div class="row" style="gap:10px;flex-wrap:wrap"><button class="btn sm" id="tcopy">Copiar código</button><button class="btn sm ghost hb2" id="tfile">Guardar archivo</button></div><textarea id="tcode" class="tarea" style="min-height:70px;font-size:12px;margin-top:10px" readonly></textarea></div>`}
-  return `<div class="section card"><h3>✈️ Importar progreso del viaje</h3><p class="muted" style="font-weight:700;margin:0 0 10px">Si Carla ha usado la versión sin internet, pega aquí el código que da su Zona de adultos (o elige el archivo guardado).</p><textarea id="timp" class="tarea" style="min-height:70px;font-size:12px" placeholder="GALAXIA1:{...}"></textarea><div class="row" style="gap:10px;flex-wrap:wrap;margin-top:8px"><button class="btn sm" id="tgo">Importar</button><label class="btn sm ghost hb2" style="cursor:pointer">Elegir archivo<input type="file" id="tf" accept=".txt,.json" style="display:none"></label></div><div id="tres" class="steptxt"></div></div>`;
+    return `<div class="section card"><h3>✈️ Pasar el progreso del viaje a la app</h3><p class="muted" style="font-weight:700;margin:0 0 10px">Lleva ${n} ${n===1?'sesión':'sesiones'} en este dispositivo. Al volver: copia el código o guarda el archivo, abre la app con internet (galaxia-del-saber.vercel.app), entra en la Zona de adultos y pulsa «Importar progreso del viaje».</p><div class="row" style="gap:10px;flex-wrap:wrap"><button class="btn sm" id="tcopy">Copiar código</button><button class="btn sm ghost hb2" id="tfile">Guardar archivo</button></div><textarea id="tcode" class="tarea" style="min-height:70px;font-size:12px;margin-top:10px" readonly></textarea></div>`}
+  return `<div class="section card"><h3>✈️ Importar progreso del viaje</h3><p class="muted" style="font-weight:700;margin:0 0 10px">Si ha usado la versión sin internet, pega aquí el código que da su Zona de adultos (o elige el archivo guardado).</p><textarea id="timp" class="tarea" style="min-height:70px;font-size:12px" placeholder="GALAXIA1:{...}"></textarea><div class="row" style="gap:10px;flex-wrap:wrap;margin-top:8px"><button class="btn sm" id="tgo">Importar</button><label class="btn sm ghost hb2" style="cursor:pointer">Elegir archivo<input type="file" id="tf" accept=".txt,.json" style="display:none"></label></div><div id="tres" class="steptxt"></div></div>`;
 }
 function bindTrip(){
   if(window.OFFLINE){const ta=document.getElementById('tcode');if(!ta)return;ta.value=tripPayload();
     document.getElementById('tcopy').onclick=async()=>{ta.value=tripPayload();try{await navigator.clipboard.writeText(ta.value);toast('Código copiado')}catch(e){ta.select();toast('Selecciona y copia el texto')}};
     document.getElementById('tfile').onclick=()=>{const b=new Blob([tripPayload()],{type:'text/plain'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='progreso-viaje-'+today()+'.txt';document.body.appendChild(a);a.click();a.remove()};return}
   const go=document.getElementById('tgo');if(!go)return;const out=document.getElementById('tres');
-  const run=async txt=>{if(Store.mode!=='db'){out.innerHTML='<b style="color:#b03434">Abre la app en claude.ai para importar (aquí no hay nube).</b>';return}go.disabled=true;out.textContent='Importando…';try{const n=await importTrip(txt);out.innerHTML=`<b style="color:#0d6b4a">¡Hecho! ${n} ${n===1?'sesión nueva':'sesiones nuevas'} añadidas.</b>`;PITEMS=[];setTimeout(()=>parent('all'),1200)}catch(e){out.innerHTML=`<b style="color:#b03434">No se ha podido importar: ${esc(e&&e.message||e)}</b>`;go.disabled=false}};
+  const run=async txt=>{if(Store.mode!=='db'){out.innerHTML='<b style="color:#b03434">Abre la app con internet para importar.</b>';return}go.disabled=true;out.textContent='Importando…';try{const n=await importTrip(txt);out.innerHTML=`<b style="color:#0d6b4a">¡Hecho! ${n} ${n===1?'sesión nueva':'sesiones nuevas'} añadidas.</b>`;PITEMS=[];setTimeout(()=>parent('all'),1200)}catch(e){out.innerHTML=`<b style="color:#b03434">No se ha podido importar: ${esc(e&&e.message||e)}</b>`;go.disabled=false}};
   go.onclick=()=>run(document.getElementById('timp').value);
   document.getElementById('tf').onchange=async e=>{const f=e.target.files[0];if(f)run(await f.text())};
 }
@@ -1273,6 +1287,7 @@ async function bootStudent(id){
   applyTheme();home();
 }
 async function start(){
+  if(window.OFFLINE){const OFF=window.OFFLINE_SEED||{};API.me={user:{role:'student',username:'sin-internet',name:OFF.name},students:[{id:OFF.sid,name:OFF.name}],ai:false};return bootStudent(OFF.sid)}
   $app.innerHTML=`<div style="text-align:center;margin-top:30vh">${mascot(100,{})}<h2 style="margin-top:10px">Preparando la nave…</h2></div>`;
   let me=null;try{me=await API.get('/api/auth')}catch(e){return loginView('No hay conexión con el servidor: '+e.message)}
   if(!me||!me.user)return loginView();
@@ -1370,5 +1385,19 @@ function bindTip(){const b=document.getElementById('tipgo');if(b&&TIP){const id=
 const AUTO_TRIED=new Set();
 function autoReport(scope){if(scope!=='all'||!AI.fn||AUTO_TRIED.has(scope))return;const items=PITEMS.filter(i=>inScope(i,scope));const r=S.aiBy[scope];
   if(!items.length||(r&&r.data&&r.n>=items.length))return;AUTO_TRIED.add(scope);const b=document.getElementById('aib');if(b)runAI(b,scope)}
+
+// Descargar la app con todo su contenido para usarla sin internet
+async function downloadOffline(){if(window.OFFLINE)return;toast('Preparando la versión sin internet…');
+  try{await Store.q;const [h,g,a]=await Promise.all(['/','/gen.js','/app.js'].map(u=>fetch(u,{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error('sin conexión');return r.text()})));
+    const all=await Store.loadAll();const ses=((await Store.listSessions())||[]).slice(-150);
+    const seed={sid:API.sid,name:S.name,state:JSON.parse(JSON.stringify(S)),temas:all.temas||[],exams:EXAMS,sessions:ses,at:Date.now()};
+    const safe=t=>t.replace(/<\/script/gi,'<\\/script');
+    const html=h.replace('<link rel="manifest" href="/manifest.json">','')
+      .replace('<script src="/gen.js"></script>',()=>'<script>window.OFFLINE=true;window.OFFLINE_SEED='+safe(JSON.stringify(seed))+';</script>\n<script>'+safe(g)+'</script>')
+      .replace('<script src="/app.js"></script>',()=>'<script>'+safe(a)+'</script>');
+    if(!html.includes('window.OFFLINE=true'))throw new Error('no se pudo montar el archivo');
+    const nm=(S.name||'alumna').toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g,'');
+    const b=new Blob([html],{type:'text/html'});const l=document.createElement('a');l.href=URL.createObjectURL(b);l.download='galaxia-'+nm+'-sin-internet.html';document.body.appendChild(l);l.click();l.remove();
+    toast('Descargado. Ábrelo en el navegador cuando no haya internet.')}catch(e){toast('No se pudo descargar: '+e.message)}}
 
 start();
