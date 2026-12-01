@@ -1286,7 +1286,7 @@ async function bootStudent(id){
   if(!window.OFFLINE)await syncOffline(id);
   if(S.fix!==3){try{const ses=await Store.listSessions();if(ses&&ses.length)rebuildFromSessions(ses);S.fix=3;Store.saveState(S)}catch(e){}}
   streakNote=checkStreak();if(streakNote)Store.saveState(S);
-  applyTheme();home();
+  applyTheme();home();offlinePrompt();
 }
 async function start(){
   if(window.OFFLINE)return bootOffline(window.OFFLINE_SEED||{});
@@ -1419,5 +1419,17 @@ async function syncOffline(sid){const K='galaxia-off-'+sid;let ses=null,st=null;
   if(st&&ses&&ses.length){try{const n=await importTrip('GALAXIA1:'+JSON.stringify({kind:'galaxia-viaje',v:1,base:st.offBase||{},state:st,sessions:ses,at:Date.now()}));toast(`Progreso sin internet guardado: ${n} ${n===1?'sesión':'sesiones'}`)}catch(e){return}}
   if(st||ses)['-ses','-state','-exams'].forEach(k=>localStorage.removeItem(K+k));
   try{if(localStorage.getItem(SNAPK(sid)))setTimeout(()=>snapshot().catch(()=>{}),1500)}catch(e){}}
+
+// Aviso para dejar la app preparada sin internet en este dispositivo
+function offlinePrompt(){if(window.OFFLINE||!API.me||API.me.user.role==='admin')return;
+  let has=false,skip=false;try{has=!!localStorage.getItem(SNAPK(API.sid));skip=localStorage.getItem('galaxia-snap-skip-'+API.sid)===today()}catch(e){return}
+  if(has||skip||document.querySelector('.modal'))return;
+  const m=document.createElement('div');m.className='modal';
+  m.innerHTML=`<div class="card" style="text-align:center;color:var(--ink);max-width:420px"><div style="font-size:46px">✈️</div><h3 style="font-size:22px;margin:6px 0">Prepara la app para usarla sin internet</h3>
+  <p class="muted" style="font-weight:700;line-height:1.45">Pulsa el botón y en este ${/iPad|Tablet|Android(?!.*Mobile)/i.test(navigator.userAgent)?'dispositivo':'móvil'} podrás repasar aunque no haya conexión (en el coche, de viaje…). Cuando vuelva internet, lo que hayas hecho se guarda solo.</p>
+  <button class="btn green" style="width:100%" id="offok">Preparar sin internet</button><button class="link" style="margin-top:12px;color:#6b6590;text-decoration:underline" id="offno">Ahora no</button></div>`;
+  document.body.appendChild(m);
+  m.querySelector('#offok').onclick=async()=>{const b=m.querySelector('#offok');b.disabled=true;b.textContent='Preparando…';await prepareOffline();m.remove()};
+  m.querySelector('#offno').onclick=()=>{try{localStorage.setItem('galaxia-snap-skip-'+API.sid,today())}catch(e){}m.remove()}}
 
 start();
