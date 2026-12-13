@@ -419,8 +419,8 @@ function home(){
   const ch=document.getElementById('chest');if(ch)ch.onclick=openChest;bindExamBtns();bindNews();bindTip();bindProgress();
 }
 function openChest(){
-  const g=R(20,45),s=pickSticker();S.gems+=g;S.stickers[s]=(S.stickers[s]||0)+1;S.day.chest=true;Store.saveState(S);beep('win');
-  const m=document.createElement('div');m.className='modal';m.innerHTML=`<div class="card result"><div style="font-size:70px" class="sticker-new">🎁</div><h3 style="font-size:28px">¡Cofre abierto!</h3><div class="reward" style="justify-content:center;font-size:20px">💎 +${g} gemas</div><div class="reward" style="justify-content:center">${stickerArt(s,56)} ¡${stickerName(s)} para tu álbum!</div><button class="btn" style="margin-top:14px;width:100%" id="ok">¡Genial!</button></div>`;
+  const g=R(20,45),s=pickSticker();S.gems+=g+(s?0:15);if(s)S.stickers[s]=(S.stickers[s]||0)+1;S.day.chest=true;Store.saveState(S);beep('win');
+  const m=document.createElement('div');m.className='modal';m.innerHTML=`<div class="card result"><div style="font-size:70px" class="sticker-new">🎁</div><h3 style="font-size:28px">¡Cofre abierto!</h3><div class="reward" style="justify-content:center;font-size:20px">💎 +${g} gemas</div><div class="reward" style="justify-content:center">${s?stickerArt(s,56)+' ¡'+stickerName(s)+' para tu álbum!':'¡Colección de temporada completa! +15 💎'}</div><button class="btn" style="margin-top:14px;width:100%" id="ok">¡Genial!</button></div>`;
   document.body.appendChild(m);m.querySelector('#ok').onclick=()=>{m.remove();home()};
 }
 
@@ -704,8 +704,8 @@ async function finish(){
   const n=Z.items.length,ok=Z.items.filter(x=>x.ok).length,pct=ok/n;const stars=pct>=0.9?3:pct>=0.7?2:1;const perfect=ok===n;
   if(perfect){Z.xp+=boostOn()?40:20;S.perfects=(S.perfects||0)+1;S.day.perfect++}
   const rBefore=rank(S.xp).i,goalBefore=S.day.xp>=S.goal;
-  const got=[];for(let i=0;i<(perfect?2:1);i++){const s=pickSticker();got.push(s);S.stickers[s]=(S.stickers[s]||0)+1}
-  let gems=5+(perfect?5:0);
+  const got=[];let fullBonus=0;for(let i=0;i<(perfect?2:1);i++){const s=pickSticker();if(!s){fullBonus+=15;continue}got.push(s);S.stickers[s]=(S.stickers[s]||0)+1}
+  let gems=5+(perfect?5:0)+fullBonus;
   await saveSession(true);
   const rAfter=rank(S.xp);if(rAfter.i>rBefore)gems+=20;
   const goalNow=!goalBefore&&S.day.xp>=S.goal;if(goalNow)gems+=10;
@@ -722,7 +722,7 @@ async function finish(){
     ${goalNow?`<div class="reward">🎯 ¡Meta diaria cumplida! <span class="gemtag" style="margin-left:auto">💎10</span></div>`:''}
     ${qd.map(q=>`<div class="reward">✅ Reto: ${esc(q.text)} <span class="gemtag" style="margin-left:auto">💎${q.reward}</span></div>`).join('')}
     ${ach.map(x=>`<div class="reward">${x.a.icon} Logro: ${x.a.name} (nivel ${x.tier}) <span class="gemtag" style="margin-left:auto">💎${x.reward}</span></div>`).join('')}
-    <div style="font-weight:800;color:var(--muted);margin-top:10px">${got.length>1?'Nuevos cromos para tu álbum':'Nuevo cromo para tu álbum'}</div>
+    <div style="font-weight:800;color:var(--muted);margin-top:10px">${!got.length?'¡Ya tienes todos los bebés de la temporada! +'+fullBonus+' 💎 de premio':got.length>1?'Nuevos bebés para tu álbum':'Nuevo bebé para tu álbum'}</div>
     <div>${got.map((s,i)=>`<span class="sticker-new" style="animation-delay:${0.8+i*0.3}s">${stickerArt(s,84)}<small>${stickerName(s)}${isRareStk(s)?' ✦':''}</small></span>`).join(' ')}</div>
     <div style="font-size:13px;font-weight:700;color:var(--muted)">${mins} min · llevas ${S.day.missions} ${S.day.missions===1?'misión':'misiones'} hoy</div>
     <div class="row" style="margin-top:16px;gap:10px"><button class="btn ghost" style="flex:1;background:#efeaff;color:#5b3fd6;box-shadow:0 5px 0 #d8cfff" id="h">A la base</button><button class="btn" style="flex:1" id="a">Otra misión</button></div></div>`;
@@ -1245,7 +1245,7 @@ function rebuildFromSessions(ses){
     S.skills=sk}
   const expected=asc.filter(s=>s.complete).reduce((a,s)=>a+(s.n&&s.ok===s.n?2:1),0);
   let have=Object.values(S.stickers).reduce((a,b)=>a+b,0);
-  while(have<expected){const st2=pickSticker();S.stickers[st2]=(S.stickers[st2]||0)+1;have++}
+  while(have<expected){const st2=pickSticker();if(!st2)break;S.stickers[st2]=(S.stickers[st2]||0)+1;have++}
   const days=[...new Set(asc.filter(s=>s.complete||s.n>=3).map(s=>s.day||today(s.ts)))].sort();
   S.days=[...new Set(S.days.concat(days))].sort().slice(-120);
   const nums2=S.days.map(numOfDate);let best=0,run=0,prev=null;for(const d of nums2){run=(prev!==null&&d===prev+1)?run+1:1;best=Math.max(best,run);prev=d}
@@ -1287,7 +1287,7 @@ async function bootStudent(id){
   if(!window.OFFLINE)await syncOffline(id);
   if(S.fix!==3){try{const ses=await Store.listSessions();if(ses&&ses.length)rebuildFromSessions(ses);S.fix=3;Store.saveState(S)}catch(e){}}
   streakNote=checkStreak();if(streakNote)Store.saveState(S);
-  initMastered();migrateStickers();applyTheme();home();offlinePrompt();
+  initMastered();migrateStickers();applyTheme();home();babyIntro();offlinePrompt();
 }
 async function start(){
   if(window.OFFLINE)return bootOffline(window.OFFLINE_SEED||{});
@@ -1497,95 +1497,206 @@ const SEASONS=[
   {id:'ver',name:'Verano',ico:'☀️',bg:'#fff4d1',from:[6,21],to:[9,22]},
   {id:'oto',name:'Otoño',ico:'🍂',bg:'#fdeedd',from:[9,23],to:[10,25]},
   {id:'hal',name:'Halloween',ico:'🎃',bg:'#efe6ff',from:[10,26],to:[11,30]}];
-const BABY_NAMES=['Lolo','Nina','Pupi','Tito','Mimi','Bubu','Lía','Coco','Pom','Teo','Lula','Dani','Kiki','Tuti','Nené','Bimba','Fito','Gugu','Momo','Chiqui'];
-const PER_SEASON=20,RARE_N=4;
 function curSeason(d=new Date()){const v=(d.getMonth()+1)*100+d.getDate();
   for(const s of SEASONS){const a=s.from[0]*100+s.from[1],b=s.to[0]*100+s.to[1];if(a<=b?(v>=a&&v<=b):(v>=a||v<=b))return s}return SEASONS[0]}
 const sKey=(seas,i)=>'b'+String(i).padStart(2,'0')+'-'+seas;
 const parseStk=k=>{const m=/^b(\d\d)-(\w+)$/.exec(k||'');return m?{i:+m[1],s:m[2]}:null};
-STICKERS=SEASONS.flatMap(s=>Array.from({length:PER_SEASON},(_,i)=>sKey(s.id,i)));
+const BABY_NAMES=['Lolo','Nina','Pupi','Tito','Mimi','Bubu','Lía','Coco','Pom','Teo','Lula','Dani','Kiki','Tuti','Nené','Bimba','Fito','Gugu','Momo','Chiqui','Bebo','Luna','Tato','Peque','Nuni','Toto','Mia','Gus','Lili','Rulo','Pili','Nico','Bea','Polo','Tina','Lalo','Susi','Quique','Maia','Bruno','Noni','Pipo','Cuqui','Leo','Lupe','Edu','Ona','Fofó','Chispi','Rita','Uri','Zoe','Tomi','Pía','Nacho','Vera','Paco','Mila','Rubi','Iker'];
+const PER_SEASON=60,RARE_N=8;
 const isRareStk=k=>{const p=parseStk(k);return !!p&&p.i>=PER_SEASON-RARE_N};
-const seasonOf=k=>{const p=parseStk(k);return p&&SEASONS.find(s=>s.id===p.s)};
-const ADJ={nav:'navideño',inv:'abrigadito',pri:'florido',ver:'veraniego',oto:'otoñal',hal:'monstruoso'};
+STICKERS=SEASONS.flatMap(s=>Array.from({length:PER_SEASON},(_,i)=>sKey(s.id,i)));
 function stickerName(k){const p=parseStk(k);if(!p)return 'Cromo';return BABY_NAMES[p.i%BABY_NAMES.length]+(isRareStk(k)?' dorado':'')}
 function seasonStickers(id){return STICKERS.filter(k=>parseStk(k).s===id)}
 function pickSticker(){const se=curSeason().id;const all=seasonStickers(se);const miss=all.filter(k=>!S.stickers[k]);
   const missC=miss.filter(k=>!isRareStk(k)),missR=miss.filter(isRareStk);
-  if(missR.length&&(Math.random()<0.1||!missC.length))return pick(missR);
+  if(missR.length&&(Math.random()<0.12||!missC.length))return pick(missR);
   if(missC.length)return pick(missC);
-  return pick(all)}
-function migrateStickers(){if(S.stk2)return;const old=Object.keys(S.stickers||{}).filter(k=>!parseStk(k));const n=old.length;
-  const keep={};for(const k of Object.keys(S.stickers||{}))if(parseStk(k))keep[k]=S.stickers[k];S.stickers=keep;
-  const pool=seasonStickers(curSeason().id).filter(k=>!isRareStk(k)).sort(()=>Math.random()-0.5);for(let i=0;i<n;i++){const k=pool[i%pool.length];S.stickers[k]=(S.stickers[k]||0)+1}S.stk2=true;Store.saveState(S)}
+  return null}
+// versión 3: sin repetidos; se conserva el número de cromos ganados (sin pasarse) y lo demás en gemas
+function migrateStickers(){if(S.stk3)return;const total=Object.values(S.stickers||{}).reduce((a,b)=>a+b,0);const pool=seasonStickers(curSeason().id).filter(k=>!isRareStk(k)).sort(()=>Math.random()-0.5);
+  const n=Math.min(total,24);S.stickers={};for(let i=0;i<n;i++)S.stickers[pool[i]]=1;const extra=total-n;if(extra>0)S.gems=(S.gems||0)+extra*5;S.stk3=true;S.stk2=true;Store.saveState(S)}
 
 function baby(k,sz=64){const p=parseStk(k)||{i:0,s:'nav'};const se=p.s,i=p.i,rare=i>=PER_SEASON-RARE_N;
-  let h=((i+1)*2654435761^(se.charCodeAt(0)*97+se.charCodeAt(1)*31))>>>0;const r=()=>{h^=h<<13;h>>>=0;h^=h>>>17;h^=h<<5;h>>>=0;return (h%10000)/10000};const R=a=>a[Math.floor(r()*a.length)];
-  const skin=R(['#ffe0c7','#fbd3b0','#eab68c','#c98d64','#8d5a3b']),sk2=darken(skin,0.9);
-  const hairC=R(['#3b2a20','#7a4a24','#d9a441','#f2d27a','#b5462a','#2a2238','#f7e6b5']);
-  const suit=R(['#ffb3c7','#a8d8ff','#c7f0b8','#ffe08a','#d7c2ff','#ffc9a3','#9ee7e0','#ff9fb0']),suitD=darken(suit,0.82);
-  const hair=Math.floor(r()*6),eyes=Math.floor(r()*3),mouth=Math.floor(r()*3),hood=r()<0.22?1+Math.floor(r()*3):0,acc=Math.floor(r()*3);
-  const id=se+i;const bgc=(SEASONS.find(s=>s.id===se)||SEASONS[0]).bg;
-  let o=`<svg width="${sz}" height="${sz}" viewBox="0 0 100 100"><defs><radialGradient id="g${id}"><stop offset="0" stop-color="#fff8c9"/><stop offset="1" stop-color="#ffd86b" stop-opacity="0"/></radialGradient></defs>`;
-  o+=`<circle cx="50" cy="52" r="47" fill="${rare?`url(#g${id})`:bgc}"/>`;
-  // decoración de fondo
-  const dots={nav:'#ffffff',inv:'#ffffff',pri:'#ff9fc6',ver:'#ffd23f',oto:'#e98a3c',hal:'#9b5de5'}[se];
-  for(let j=0;j<5;j++){const x=12+r()*76,y=10+r()*30;o+=se==='pri'?`<circle cx="${x}" cy="${y}" r="2.2" fill="${dots}"/>`:se==='oto'?`<ellipse cx="${x}" cy="${y}" rx="3" ry="1.6" fill="${dots}" transform="rotate(${r()*90} ${x} ${y})"/>`:`<circle cx="${x}" cy="${y}" r="1.6" fill="${dots}" opacity=".9"/>`}
-  // cuerpo (pelele)
-  o+=`<ellipse cx="50" cy="84" rx="23" ry="15" fill="${suit}"/><ellipse cx="36" cy="96" rx="7" ry="4" fill="${suitD}"/><ellipse cx="64" cy="96" rx="7" ry="4" fill="${suitD}"/>`;
-  o+=`<ellipse cx="28" cy="80" rx="6" ry="8" fill="${suit}" transform="rotate(30 28 80)"/><ellipse cx="72" cy="80" rx="6" ry="8" fill="${suit}" transform="rotate(-30 72 80)"/><circle cx="25" cy="85" r="4" fill="${skin}"/><circle cx="75" cy="85" r="4" fill="${skin}"/>`;
-  if(se==='hal'&&acc===0)o+=`<path d="M42,82 l3,-3 l3,3 Z M52,82 l3,-3 l3,3 Z" fill="#3b2a20"/><path d="M42,88 Q50,93 58,88" stroke="#3b2a20" stroke-width="2" fill="none"/>`;
+  let h=((i+7)*2654435761^(se.charCodeAt(0)*977+se.charCodeAt(2)*131))>>>0;const r=()=>{h^=h<<13;h>>>=0;h^=h>>>17;h^=h<<5;h>>>=0;return (h%10000)/10000};const R=a=>a[Math.floor(r()*a.length)];const RI=n=>Math.floor(r()*n);
+  const uid=se+i+'_'+sz;
+  const skin=R(['#ffe3cc','#fbd3b0','#f0bf96','#d9a07a','#b47a55','#7f5236']),skD=darken(skin,0.86);
+  const hairC=R(['#3b2a20','#6b3f1f','#a0612e','#d9a441','#f2d27a','#b5462a','#2a2238','#f7e6b5','#ff9fcd','#8fc9ff']),hairD=darken(hairC,0.8);
+  const suit=R(['#ffb3c7','#a8d8ff','#c7f0b8','#ffe08a','#d7c2ff','#ffc9a3','#9ee7e0','#ff9fb0','#b9f3ff','#ffd6f0']),suitD=darken(suit,0.82);
+  const hair=RI(8),eyes=RI(5),mouth=RI(5),pat=RI(5),hood=r()<0.18?1+RI(5):0,freck=r()<0.2;
+  // capas de temporada (cada una puede salir o no)
+  const L={head:RI(6),face:r()<0.45?RI(3):-1,neck:r()<0.55?RI(3):-1,hand:r()<0.8?RI(6):-1,buddy:r()<0.4?RI(3):-1};
+  const bgc=(SEASONS.find(s=>s.id===se)||SEASONS[0]).bg;
+  let o=`<svg width="${sz}" height="${sz}" viewBox="0 0 100 100"><defs>
+   <radialGradient id="bg${uid}" cx=".5" cy=".4"><stop offset="0" stop-color="${rare?'#fffbe0':'#ffffff'}"/><stop offset="1" stop-color="${rare?'#ffd25e':bgc}"/></radialGradient>
+   <radialGradient id="hd${uid}" cx=".4" cy=".35"><stop offset="0" stop-color="${darken(skin,1.06)}"/><stop offset="1" stop-color="${skin}"/></radialGradient>
+   <linearGradient id="su${uid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${suit}"/><stop offset="1" stop-color="${suitD}"/></linearGradient></defs>`;
+  o+=`<circle cx="50" cy="51" r="48" fill="url(#bg${uid})"/>`;
+  const SP={nav:['❄','✦'],inv:['❄','·'],pri:['✿','·'],ver:['✦','·'],oto:['🍂',''],hal:['★','·']}[se]||['✦'];
+  for(let j=0;j<6;j++){const x=10+r()*80,y=8+r()*34;o+=`<text x="${x}" y="${y}" font-size="${5+r()*4}" fill="${rare?'#e0a800':'#ffffff'}" opacity=".9">${SP[j%SP.length]}</text>`}
+  // capa (Halloween) por detrás
+  if(se==='hal'&&L.neck===0)o+=`<path d="M30,66 Q50,60 70,66 L82,98 L18,98 Z" fill="#5b3fd6"/><path d="M30,66 Q50,60 70,66 L76,92 L24,92 Z" fill="#e5484d" opacity=".9"/>`;
+  // compañero
+  const BUD={nav:[`<circle cx="15" cy="88" r="7" fill="#fff"/><circle cx="15" cy="78" r="5" fill="#fff"/><circle cx="13.5" cy="77" r=".9" fill="#222"/><circle cx="16.5" cy="77" r=".9" fill="#222"/><path d="M15,79 l3,1 l-3,.6 Z" fill="#ff8c1a"/><path d="M10,74 h10 v-1.5 h-2 v-4 h-6 v4 h-2 Z" fill="#2a2238"/>`,
+      `<ellipse cx="15" cy="86" rx="7" ry="9" fill="#2a2238"/><ellipse cx="15" cy="88" rx="4.5" ry="6.5" fill="#fff"/><circle cx="13" cy="80" r=".9" fill="#fff"/><circle cx="17" cy="80" r=".9" fill="#fff"/><path d="M14,82 l1,2 l1,-2 Z" fill="#ffb02e"/><path d="M9,76 Q15,68 21,76 Z" fill="#e5484d"/><circle cx="21" cy="76" r="1.6" fill="#fff"/>`,
+      `<path d="M15,70 L23,86 L7,86 Z" fill="#2f8f5b"/><path d="M15,76 L25,94 L5,94 Z" fill="#2f8f5b"/><rect x="13" y="94" width="4" height="4" fill="#8a5a2b"/><text x="11.5" y="73" font-size="6" fill="#ffd23f">★</text><circle cx="12" cy="86" r="1.3" fill="#e5484d"/><circle cx="18" cy="90" r="1.3" fill="#4cc9f0"/>`],
+    inv:[`<ellipse cx="15" cy="86" rx="7" ry="9" fill="#2a2238"/><ellipse cx="15" cy="88" rx="4.5" ry="6.5" fill="#fff"/><circle cx="13" cy="80" r=".9" fill="#fff"/><circle cx="17" cy="80" r=".9" fill="#fff"/><path d="M14,82 l1,2 l1,-2 Z" fill="#ffb02e"/>`,
+      `<circle cx="15" cy="86" r="8" fill="#fff"/><circle cx="10" cy="79" r="3" fill="#fff"/><circle cx="20" cy="79" r="3" fill="#fff"/><circle cx="12.5" cy="85" r="1" fill="#222"/><circle cx="17.5" cy="85" r="1" fill="#222"/><ellipse cx="15" cy="88" rx="2" ry="1.4" fill="#222"/>`,
+      `<circle cx="15" cy="88" r="7" fill="#fff"/><circle cx="15" cy="78" r="5" fill="#fff"/><circle cx="13.5" cy="77" r=".9" fill="#222"/><circle cx="16.5" cy="77" r=".9" fill="#222"/><path d="M15,79 l3,1 l-3,.6 Z" fill="#ff8c1a"/><path d="M10,82 h10" stroke="#4f8cff" stroke-width="2"/>`],
+    pri:[`<circle cx="15" cy="86" r="7" fill="#ffd23f"/><circle cx="13" cy="84" r=".9" fill="#222"/><circle cx="17" cy="84" r=".9" fill="#222"/><path d="M14,86 l1,2 l1,-2 Z" fill="#ff8c1a"/><path d="M15,79 q-2,-4 0,-5 q2,1 0,5" fill="#ffd23f"/>`,
+      `<ellipse cx="15" cy="88" rx="7" ry="6" fill="#fff"/><ellipse cx="12" cy="78" rx="2" ry="6" fill="#fff"/><ellipse cx="18" cy="78" rx="2" ry="6" fill="#fff"/><circle cx="13" cy="87" r=".9" fill="#222"/><circle cx="17" cy="87" r=".9" fill="#222"/><circle cx="15" cy="89" r="1" fill="#ff8fb8"/>`,
+      `<ellipse cx="15" cy="86" rx="7" ry="5" fill="#ffd23f"/><path d="M11,82 v8 M15,81 v10 M19,82 v8" stroke="#2a2238" stroke-width="2"/><ellipse cx="11" cy="80" rx="4" ry="2.5" fill="#cfefff" opacity=".9"/><ellipse cx="19" cy="80" rx="4" ry="2.5" fill="#cfefff" opacity=".9"/>`],
+    ver:[`<ellipse cx="15" cy="88" rx="8" ry="5" fill="#e5484d"/><circle cx="12" cy="83" r="1.6" fill="#e5484d"/><circle cx="18" cy="83" r="1.6" fill="#e5484d"/><path d="M6,86 l-3,-3 M24,86 l3,-3" stroke="#e5484d" stroke-width="2"/><circle cx="12" cy="83" r=".6" fill="#222"/><circle cx="18" cy="83" r=".6" fill="#222"/>`,
+      `<ellipse cx="15" cy="87" rx="9" ry="5.5" fill="#ff9f43"/><path d="M23,87 l5,-4 v8 Z" fill="#ff9f43"/><circle cx="11" cy="86" r="1" fill="#222"/><path d="M13,84 v6 M17,84 v6" stroke="#fff" stroke-width="1.5"/>`,
+      `<ellipse cx="15" cy="88" rx="8" ry="6" fill="#ffd23f"/><circle cx="20" cy="81" r="4.5" fill="#ffd23f"/><path d="M24,81 l3,1 l-3,1 Z" fill="#ff8c1a"/><circle cx="21" cy="80" r=".8" fill="#222"/>`],
+    oto:[`<ellipse cx="15" cy="88" rx="8" ry="6" fill="#8a5a2b"/><path d="M8,86 l-2,-4 l3,1 l0,-4 l3,2 l1,-4 l2,3 l2,-4 l1,4 l3,-2 l0,4" fill="#5c3a1a"/><circle cx="20" cy="88" r=".9" fill="#222"/><circle cx="23" cy="89" r="1" fill="#222"/>`,
+      `<ellipse cx="15" cy="87" rx="7" ry="8" fill="#a0612e"/><circle cx="12" cy="84" r="2.6" fill="#fff"/><circle cx="18" cy="84" r="2.6" fill="#fff"/><circle cx="12" cy="84" r="1.2" fill="#222"/><circle cx="18" cy="84" r="1.2" fill="#222"/><path d="M14,87 l1,2 l1,-2 Z" fill="#ffb02e"/><path d="M9,79 l2,3 M21,79 l-2,3" stroke="#a0612e" stroke-width="2"/>`,
+      `<path d="M8,94 Q8,82 15,80 Q22,82 22,94 Z" fill="#fff"/><path d="M6,84 Q15,72 24,84 Z" fill="#e5484d"/><circle cx="11" cy="80" r="1.5" fill="#fff"/><circle cx="18" cy="78" r="1.2" fill="#fff"/>`],
+    hal:[`<path d="M7,96 Q7,76 15,76 Q23,76 23,96 l-3,-3 l-2,3 l-3,-3 l-3,3 l-2,-3 Z" fill="#fff"/><circle cx="12.5" cy="84" r="1.3" fill="#222"/><circle cx="17.5" cy="84" r="1.3" fill="#222"/><ellipse cx="15" cy="89" rx="1.5" ry="2" fill="#222"/>`,
+      `<path d="M15,86 Q6,78 2,86 Q6,85 8,90 Q11,86 15,90 Q19,86 22,90 Q24,85 28,86 Q24,78 15,86 Z" fill="#3b2a50"/><circle cx="13" cy="85" r=".9" fill="#ffd23f"/><circle cx="17" cy="85" r=".9" fill="#ffd23f"/>`,
+      `<ellipse cx="15" cy="89" rx="7" ry="6" fill="#2a2238"/><circle cx="15" cy="81" r="5" fill="#2a2238"/><path d="M11,78 l1,-5 l3,3 M19,78 l-1,-5 l-3,3" fill="#2a2238"/><circle cx="13" cy="81" r="1" fill="#7dff9b"/><circle cx="17" cy="81" r="1" fill="#7dff9b"/>`]};
+  // cuerpo con estampado
+  o+=`<ellipse cx="50" cy="85" rx="24" ry="15" fill="url(#su${uid})"/>`;
+  const PT=['',`${[[40,80],[56,78],[48,90],[62,88],[36,90]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="2" fill="#fff" opacity=".75"/>`).join('')}`,
+    `<path d="M28,80 h44 M27,86 h46 M30,92 h40" stroke="#fff" stroke-width="2.4" opacity=".6"/>`,
+    `${[[40,82],[58,80],[50,92]].map(([x,y])=>`<text x="${x-3}" y="${y+2}" font-size="7" fill="#fff" opacity=".85">★</text>`).join('')}`,
+    `<path d="M50,92 l-6,-6 a3.5,3.5 0 0 1 6,-4 a3.5,3.5 0 0 1 6,4 Z" fill="#ff5d8f"/>`][pat];o+=PT;
+  o+=`<ellipse cx="36" cy="97" rx="7.5" ry="4" fill="${suitD}"/><ellipse cx="64" cy="97" rx="7.5" ry="4" fill="${suitD}"/>`;
+  o+=`<ellipse cx="27" cy="80" rx="6" ry="8.5" fill="${suit}" transform="rotate(32 27 80)"/><ellipse cx="73" cy="80" rx="6" ry="8.5" fill="${suit}" transform="rotate(-32 73 80)"/><circle cx="23" cy="86" r="4.2" fill="${skin}"/><circle cx="77" cy="86" r="4.2" fill="${skin}"/>`;
   // cabeza
-  o+=`<circle cx="24" cy="50" r="6" fill="${skin}"/><circle cx="76" cy="50" r="6" fill="${skin}"/><circle cx="50" cy="48" r="26" fill="${skin}"/>`;
-  // capucha de animal o pelo
-  if(hood){o+=`<path d="M24,50 Q22,20 50,19 Q78,20 76,50 Q74,34 50,32 Q26,34 24,50 Z" fill="${suit}"/>`;
-    o+=hood===1?`<circle cx="30" cy="22" r="8" fill="${suit}"/><circle cx="70" cy="22" r="8" fill="${suit}"/><circle cx="30" cy="22" r="4" fill="${suitD}"/><circle cx="70" cy="22" r="4" fill="${suitD}"/>`
-      :hood===2?`<ellipse cx="38" cy="10" rx="5" ry="13" fill="${suit}"/><ellipse cx="62" cy="10" rx="5" ry="13" fill="${suit}"/><ellipse cx="38" cy="11" rx="2.5" ry="9" fill="#ffd1e0"/><ellipse cx="62" cy="11" rx="2.5" ry="9" fill="#ffd1e0"/>`
-      :`<polygon points="27,28 31,10 42,22" fill="${suit}"/><polygon points="73,28 69,10 58,22" fill="${suit}"/>`}
-  else o+=[`<path d="M50,22 q8,-10 2,-14 q-6,2 -2,8" stroke="${hairC}" stroke-width="3.5" fill="none" stroke-linecap="round"/>`,
-    `<path d="M40,24 l2,-12 l5,10 l3,-13 l3,13 l5,-10 l2,12 Z" fill="${hairC}"/>`,
-    `<circle cx="22" cy="34" r="8" fill="${hairC}"/><circle cx="78" cy="34" r="8" fill="${hairC}"/><path d="M26,40 Q30,22 50,21 Q70,22 74,40 Q60,30 50,32 Q40,30 26,40 Z" fill="${hairC}"/>`,
-    `<circle cx="50" cy="16" r="9" fill="${hairC}"/><path d="M28,38 Q34,22 50,22 Q66,22 72,38 Q62,30 50,31 Q38,30 28,38 Z" fill="${hairC}"/>`,
-    `<path d="M24,46 Q24,21 50,21 Q76,21 76,46 Q70,36 62,38 Q56,32 50,37 Q44,32 38,38 Q30,36 24,46 Z" fill="${hairC}"/>`,
-    `${[30,40,50,60,70].map((x,j)=>`<circle cx="${x}" cy="${26-(j%2)*4}" r="7" fill="${hairC}"/>`).join('')}`][hair];
-  // cara
-  const E=eyes===0?`<circle cx="40" cy="49" r="4" fill="#2a2238"/><circle cx="60" cy="49" r="4" fill="#2a2238"/><circle cx="41.5" cy="47.5" r="1.4" fill="#fff"/><circle cx="61.5" cy="47.5" r="1.4" fill="#fff"/>`
-    :eyes===1?`<path d="M35,50 Q40,45 45,50" stroke="#2a2238" stroke-width="2.6" fill="none" stroke-linecap="round"/><path d="M55,50 Q60,45 65,50" stroke="#2a2238" stroke-width="2.6" fill="none" stroke-linecap="round"/>`
-    :`<circle cx="40" cy="49" r="4" fill="#2a2238"/><circle cx="41.5" cy="47.5" r="1.4" fill="#fff"/><path d="M55,49 Q60,46 65,49" stroke="#2a2238" stroke-width="2.6" fill="none" stroke-linecap="round"/>`;
-  const M=mouth===0?`<path d="M44,59 Q50,65 56,59" stroke="#2a2238" stroke-width="2.4" fill="none" stroke-linecap="round"/>`
-    :mouth===1?`<path d="M44,58 Q50,68 56,58 Z" fill="#c0395a"/>`
-    :`<circle cx="50" cy="61" r="5.5" fill="${R(['#7bc8ff','#ff8fb8','#ffd23f'])}"/><circle cx="50" cy="61" r="2.4" fill="#fff" opacity=".7"/>`;
-  o+=E+M+`<ellipse cx="34" cy="57" rx="4.5" ry="3" fill="#ff8fa3" opacity=".55"/><ellipse cx="66" cy="57" rx="4.5" ry="3" fill="#ff8fa3" opacity=".55"/>`;
-  // accesorios de temporada
-  const A={
-    nav:[`<path d="M26,30 Q48,4 76,26 L70,32 Q50,22 30,34 Z" fill="#e5484d"/><path d="M76,26 Q88,30 86,44" stroke="#e5484d" stroke-width="7" fill="none" stroke-linecap="round"/><circle cx="86" cy="46" r="5" fill="#fff"/><path d="M26,32 Q50,20 74,30" stroke="#fff" stroke-width="7" stroke-linecap="round" fill="none"/>`,
-      `<path d="M32,26 l-6,-14 M29,19 l-7,-3 M68,26 l6,-14 M71,19 l7,-3" stroke="#8a5a2b" stroke-width="3.5" stroke-linecap="round"/><circle cx="50" cy="55" r="3.5" fill="#e5484d"/>`,
-      `<path d="M30,30 L50,2 L70,30 Z" fill="#2fa36b"/><path d="M30,30 Q50,24 70,30" stroke="#ffd23f" stroke-width="5" fill="none"/><circle cx="50" cy="3" r="4" fill="#ffd23f"/>`],
-    inv:[`<path d="M27,34 Q27,12 50,12 Q73,12 73,34 Z" fill="#4f8cff"/><rect x="25" y="30" width="50" height="7" rx="3.5" fill="#fff"/><circle cx="50" cy="10" r="6" fill="#fff"/>`,
-      `<path d="M24,48 Q24,18 50,18 Q76,18 76,48" stroke="#ff7ab6" stroke-width="3" fill="none"/><circle cx="23" cy="50" r="8" fill="#ff7ab6"/><circle cx="77" cy="50" r="8" fill="#ff7ab6"/>`,
-      `<path d="M30,72 Q50,80 70,72 L70,78 Q50,86 30,78 Z" fill="#e5484d"/><rect x="58" y="74" width="7" height="16" rx="2" fill="#e5484d"/><path d="M27,34 Q27,14 50,14 Q73,14 73,34 Z" fill="#9b5de5"/>`],
-    pri:[`${[28,38,50,62,72].map((x,j)=>`<circle cx="${x}" cy="${27-(j===2?4:j%2?2:0)}" r="5" fill="${['#ff7ab6','#ffd23f','#ff9fb0','#b8a6ff','#7bdff2'][j]}"/><circle cx="${x}" cy="${27-(j===2?4:j%2?2:0)}" r="1.8" fill="#fff"/>`).join('')}`,
-      `<path d="M62,18 q-8,-10 -2,-12 q6,2 2,12 q10,-6 12,0 q-2,6 -12,0" fill="#ff9f43"/><line x1="62" y1="18" x2="62" y2="24" stroke="#3b2a20" stroke-width="1.5"/>`,
-      `<ellipse cx="40" cy="12" rx="5" ry="13" fill="#fff"/><ellipse cx="60" cy="12" rx="5" ry="13" fill="#fff"/><ellipse cx="40" cy="13" rx="2.5" ry="9" fill="#ffb3c7"/><ellipse cx="60" cy="13" rx="2.5" ry="9" fill="#ffb3c7"/><path d="M30,26 Q50,18 70,26" stroke="#fff" stroke-width="3" fill="none"/>`],
-    ver:[`<rect x="32" y="44" width="15" height="10" rx="4" fill="#2a2238"/><rect x="53" y="44" width="15" height="10" rx="4" fill="#2a2238"/><line x1="47" y1="48" x2="53" y2="48" stroke="#2a2238" stroke-width="2.5"/><path d="M20,28 Q50,8 80,28 Z" fill="#ffd23f"/><ellipse cx="50" cy="28" rx="34" ry="5" fill="#f5b700"/>`,
-      `<ellipse cx="50" cy="84" rx="30" ry="9" fill="none" stroke="#ff7ab6" stroke-width="7"/><path d="M28,80 l6,8 M50,75 l0,10 M72,80 l-6,8" stroke="#fff" stroke-width="4"/>`,
-      `<path d="M78,76 l-6,16 l-6,-16 Z" fill="#e3a35c"/><circle cx="72" cy="72" r="7" fill="#ff9fb0"/><circle cx="72" cy="66" r="5" fill="#a8f0d8"/><path d="M30,30 Q50,16 70,30 Z" fill="#4fd19b"/><rect x="62" y="27" width="16" height="4" rx="2" fill="#4fd19b"/>`],
-    oto:[`${[30,40,50,60,70].map((x,j)=>`<ellipse cx="${x}" cy="${26-(j%2)*3}" rx="6" ry="3.5" fill="${['#e98a3c','#c94c2c','#f2b134','#e98a3c','#c94c2c'][j]}" transform="rotate(${j*30-60} ${x} ${26-(j%2)*3})"/>`).join('')}`,
-      `<ellipse cx="50" cy="22" rx="24" ry="7" fill="#8a5a2b"/><circle cx="50" cy="15" r="3" fill="#8a5a2b"/><path d="M28,72 Q50,80 72,72 L72,78 Q50,86 28,78 Z" fill="#e98a3c"/>`,
-      `<ellipse cx="76" cy="80" rx="6" ry="7" fill="#b07a3c"/><path d="M70,76 Q76,68 82,76 Z" fill="#6b4220"/><path d="M27,34 Q27,14 50,14 Q73,14 73,34 Z" fill="#c94c2c"/>`],
-    hal:[`<ellipse cx="50" cy="26" rx="30" ry="5" fill="#5b3fd6"/><path d="M34,26 L54,-2 Q58,4 66,26 Z" fill="#5b3fd6"/><rect x="38" y="21" width="26" height="4" fill="#ffd23f"/>`,
-      `<ellipse cx="50" cy="20" rx="17" ry="12" fill="#ff8c1a"/><path d="M42,10 Q50,6 58,10" stroke="#e06f00" stroke-width="2" fill="none"/><rect x="48" y="4" width="4" height="7" fill="#4fd19b"/>`,
-      `<path d="M32,24 Q20,12 10,22 Q16,24 18,30 Q24,26 32,30 Z M68,24 Q80,12 90,22 Q84,24 82,30 Q76,26 68,30 Z" fill="#3b2a50"/><path d="M28,28 Q50,16 72,28" stroke="#3b2a50" stroke-width="3" fill="none"/>`]};
-  o+=(A[se]||A.nav)[acc];
-  if(rare)o+=`<path d="M36,8 l4,8 l6,-8 l4,8 l4,-8 l6,8 l4,-8 l-2,14 h-24 Z" fill="#ffc23d" stroke="#e5a400" stroke-width="1"/><text x="6" y="20" font-size="13" fill="#ffc23d">✦</text><text x="84" y="94" font-size="11" fill="#ffc23d">✦</text>`;
+  o+=`<circle cx="23.5" cy="49" r="6" fill="${skin}"/><circle cx="76.5" cy="49" r="6" fill="${skin}"/><circle cx="23.5" cy="49" r="3" fill="${skD}"/><circle cx="76.5" cy="49" r="3" fill="${skD}"/><circle cx="50" cy="47" r="27" fill="url(#hd${uid})"/>`;
+  if(hood){o+=`<path d="M22,52 Q20,18 50,17 Q80,18 78,52 Q76,32 50,30 Q24,32 22,52 Z" fill="${suit}"/>`;
+    o+=[``,`<circle cx="29" cy="21" r="8" fill="${suit}"/><circle cx="71" cy="21" r="8" fill="${suit}"/><circle cx="29" cy="21" r="4" fill="${suitD}"/><circle cx="71" cy="21" r="4" fill="${suitD}"/>`,
+      `<ellipse cx="38" cy="8" rx="5" ry="13" fill="${suit}"/><ellipse cx="62" cy="8" rx="5" ry="13" fill="${suit}"/><ellipse cx="38" cy="9" rx="2.5" ry="9" fill="#ffd1e0"/><ellipse cx="62" cy="9" rx="2.5" ry="9" fill="#ffd1e0"/>`,
+      `<polygon points="26,27 30,8 42,20" fill="${suit}"/><polygon points="74,27 70,8 58,20" fill="${suit}"/><polygon points="29,23 31,13 38,20" fill="#ffd1e0"/><polygon points="71,23 69,13 62,20" fill="#ffd1e0"/>`,
+      `${[34,44,56,66].map((x,j)=>`<polygon points="${x-5},${22-(j%3)} ${x},${10-(j%3)*2} ${x+5},${22-(j%3)}" fill="${suitD}"/>`).join('')}`,
+      `<polygon points="46,20 50,0 54,20" fill="#ffe08a" stroke="#f2b134" stroke-width="1"/><path d="M47,15 l6,-2 M47.5,9 l5,-2" stroke="#f2b134" stroke-width="1"/><circle cx="31" cy="24" r="5" fill="${suit}"/><circle cx="69" cy="24" r="5" fill="${suit}"/>`][hood]}
+  else o+=[`<path d="M50,21 q9,-11 2,-15 q-7,2 -2,9" stroke="${hairC}" stroke-width="4" fill="none" stroke-linecap="round"/>`,
+    `<path d="M38,24 l2,-13 l5,10 l3,-14 l3,14 l5,-10 l3,13 Z" fill="${hairC}"/>`,
+    `<circle cx="20" cy="32" r="8.5" fill="${hairC}"/><circle cx="80" cy="32" r="8.5" fill="${hairC}"/><rect x="16" y="35" width="8" height="3" rx="1.5" fill="#ff5d8f"/><rect x="76" y="35" width="8" height="3" rx="1.5" fill="#ff5d8f"/><path d="M25,40 Q29,20 50,20 Q71,20 75,40 Q61,29 50,31 Q39,29 25,40 Z" fill="${hairC}"/>`,
+    `<circle cx="50" cy="15" r="9.5" fill="${hairC}"/><circle cx="47" cy="12" r="2.5" fill="#fff" opacity=".35"/><path d="M27,38 Q33,20 50,21 Q67,20 73,38 Q62,29 50,30 Q38,29 27,38 Z" fill="${hairC}"/>`,
+    `<path d="M23,46 Q23,19 50,19 Q77,19 77,46 Q71,35 63,37 Q56,31 50,36 Q44,31 37,37 Q29,35 23,46 Z" fill="${hairC}"/>`,
+    `${[28,38,50,62,72].map((x,j)=>`<circle cx="${x}" cy="${26-(j%2)*4-(j===2?2:0)}" r="7.5" fill="${hairC}"/>`).join('')}`,
+    `<path d="M22,62 Q16,24 50,18 Q84,24 78,62 Q74,40 70,34 Q58,40 50,32 Q42,40 30,34 Q26,40 22,62 Z" fill="${hairC}"/>`,
+    `<path d="M44,24 Q42,8 50,5 Q58,8 56,24 Z" fill="${hairC}"/><path d="M47,9 q3,-2 5,0" stroke="${hairD}" stroke-width="1.5" fill="none"/>`][hair];
+  // ojos
+  const EY=[`<ellipse cx="40" cy="48" rx="4" ry="4.6" fill="#2a2238"/><ellipse cx="60" cy="48" rx="4" ry="4.6" fill="#2a2238"/><circle cx="41.6" cy="46.3" r="1.5" fill="#fff"/><circle cx="61.6" cy="46.3" r="1.5" fill="#fff"/>`,
+    `<path d="M35,49 Q40,44 45,49" stroke="#2a2238" stroke-width="2.6" fill="none" stroke-linecap="round"/><path d="M55,49 Q60,44 65,49" stroke="#2a2238" stroke-width="2.6" fill="none" stroke-linecap="round"/>`,
+    `<ellipse cx="40" cy="48" rx="4" ry="4.6" fill="#2a2238"/><circle cx="41.6" cy="46.3" r="1.5" fill="#fff"/><path d="M55,48 Q60,45 65,48" stroke="#2a2238" stroke-width="2.6" fill="none" stroke-linecap="round"/>`,
+    `<text x="34.5" y="52" font-size="11" fill="#ffc23d" stroke="#e0a000" stroke-width=".6">★</text><text x="54.5" y="52" font-size="11" fill="#ffc23d" stroke="#e0a000" stroke-width=".6">★</text>`,
+    `<ellipse cx="40" cy="48" rx="5.2" ry="6" fill="#2a2238"/><ellipse cx="60" cy="48" rx="5.2" ry="6" fill="#2a2238"/><circle cx="42" cy="45.5" r="2" fill="#fff"/><circle cx="62" cy="45.5" r="2" fill="#fff"/><circle cx="38.5" cy="50.5" r="1" fill="#fff"/><circle cx="58.5" cy="50.5" r="1" fill="#fff"/>`][eyes];
+  const MO=[`<path d="M44,58 Q50,64 56,58" stroke="#2a2238" stroke-width="2.4" fill="none" stroke-linecap="round"/>`,
+    `<path d="M43,57 Q50,68 57,57 Z" fill="#a8324e"/><path d="M46,62 Q50,65 54,62" fill="#ff8fa3"/>`,
+    `<circle cx="50" cy="60" r="5.8" fill="${R(['#7bc8ff','#ff8fb8','#ffd23f','#7dffb2'])}"/><circle cx="50" cy="60" r="2.4" fill="#fff" opacity=".7"/><circle cx="50" cy="66" r="2" fill="none" stroke="#fff" stroke-width="1.2"/>`,
+    `<path d="M44,58 Q50,63 56,58" stroke="#2a2238" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M48,60 q2,5 4,0 Z" fill="#ff6b8b"/>`,
+    `<ellipse cx="50" cy="60" rx="3" ry="3.6" fill="#a8324e"/>`][mouth];
+  o+=EY+MO+`<ellipse cx="33" cy="56" rx="4.8" ry="3" fill="#ff8fa3" opacity=".6"/><ellipse cx="67" cy="56" rx="4.8" ry="3" fill="#ff8fa3" opacity=".6"/>`;
+  if(freck)o+=`<circle cx="31" cy="53" r=".8" fill="${skD}"/><circle cx="34" cy="54" r=".8" fill="${skD}"/><circle cx="66" cy="54" r=".8" fill="${skD}"/><circle cx="69" cy="53" r=".8" fill="${skD}"/>`;
+  // accesorios de temporada: cabeza, cara, cuello, mano
+  const RN=R(['#e5484d','#4f8cff','#9b5de5','#2fa36b','#ff7ab6','#ff9f43']);
+  const HEAD={nav:[`<path d="M25,30 Q48,2 77,25 L71,32 Q50,21 30,34 Z" fill="#e5484d"/><path d="M77,25 Q90,30 87,46" stroke="#e5484d" stroke-width="7" fill="none" stroke-linecap="round"/><circle cx="87" cy="48" r="5.5" fill="#fff"/><path d="M25,32 Q50,19 75,30" stroke="#fff" stroke-width="7.5" stroke-linecap="round" fill="none"/>`,
+      `<path d="M33,25 l-6,-15 M30,17 l-8,-3 M29,12 l-3,-7 M67,25 l6,-15 M70,17 l8,-3 M71,12 l3,-7" stroke="#8a5a2b" stroke-width="3.6" stroke-linecap="round"/><path d="M28,28 Q50,18 72,28" stroke="#e5484d" stroke-width="3" fill="none"/>`,
+      `<path d="M29,30 L52,0 L71,30 Z" fill="#2fa36b"/><path d="M29,30 Q50,24 71,30" stroke="#e5484d" stroke-width="5" fill="none"/><circle cx="52" cy="2" r="4" fill="#ffd23f"/><path d="M36,22 l30,0" stroke="#fff" stroke-width="2" stroke-dasharray="3 3" opacity=".6"/>`,
+      `<path d="M28,30 Q50,18 72,30" stroke="#ffd23f" stroke-width="3" fill="none"/><text x="41" y="22" font-size="18" fill="#ffd23f" stroke="#f2b134" stroke-width=".8">★</text>`,
+      `<ellipse cx="38" cy="24" rx="7" ry="3.5" fill="#2f8f5b" transform="rotate(-25 38 24)"/><ellipse cx="50" cy="21" rx="7" ry="3.5" fill="#2f8f5b" transform="rotate(20 50 21)"/><circle cx="44" cy="25" r="2.6" fill="#e5484d"/><circle cx="47" cy="27" r="2.6" fill="#e5484d"/>`,
+      `<path d="M26,34 Q26,12 50,12 Q74,12 74,34 Z" fill="${RN}"/><path d="M26,34 h48" stroke="#fff" stroke-width="6" stroke-linecap="round"/><path d="M32,24 h36 M30,29 h40" stroke="#fff" stroke-width="2" opacity=".5" stroke-dasharray="2 3"/><circle cx="50" cy="10" r="6.5" fill="#fff"/>`],
+    inv:[`<path d="M26,34 Q26,12 50,12 Q74,12 74,34 Z" fill="${RN}"/><rect x="24" y="30" width="52" height="7" rx="3.5" fill="#fff"/><circle cx="50" cy="10" r="6" fill="#fff"/>`,
+      `<path d="M23,47 Q23,17 50,17 Q77,17 77,47" stroke="${RN}" stroke-width="3" fill="none"/><circle cx="22.5" cy="49" r="8.5" fill="#fff"/><circle cx="77.5" cy="49" r="8.5" fill="#fff"/>`,
+      `<path d="M28,30 l4,-12 l6,8 l6,-14 l6,14 l6,-8 l4,12 Z" fill="#bfe9ff" stroke="#7bc8ff" stroke-width="1"/><circle cx="50" cy="18" r="2" fill="#fff"/>`,
+      `<path d="M22,52 Q20,16 50,15 Q80,16 78,52 Q76,32 50,30 Q24,32 22,52 Z" fill="#f2e6d8"/><path d="M22,52 Q24,34 50,32 Q76,34 78,52" stroke="#fff" stroke-width="5" fill="none"/>`,
+      `<path d="M30,26 Q50,14 70,26" stroke="#7bc8ff" stroke-width="3" fill="none"/><text x="42" y="23" font-size="14" fill="#bfe9ff">❄</text>`,
+      `<path d="M26,34 Q26,10 50,10 Q74,10 74,34 Z" fill="#2f8f5b"/><path d="M26,30 h48" stroke="#e5484d" stroke-width="5"/><path d="M60,12 q10,-8 14,4" stroke="#2f8f5b" stroke-width="5" fill="none"/><circle cx="75" cy="17" r="4" fill="#e5484d"/>`],
+    pri:[`${[27,37,50,63,73].map((x,j)=>{const y=27-(j===2?5:j%2?3:0);return `<circle cx="${x}" cy="${y}" r="5.5" fill="${['#ff7ab6','#ffd23f','#ff9fb0','#b8a6ff','#7bdff2'][j]}"/><circle cx="${x}" cy="${y}" r="2" fill="#fff"/>`}).join('')}`,
+      `<path d="M60,20 q-9,-11 -2,-13 q7,2 2,13 q11,-7 13,0 q-2,7 -13,0" fill="#ff9f43"/><line x1="60" y1="20" x2="60" y2="26" stroke="#3b2a20" stroke-width="1.5"/>`,
+      `<ellipse cx="40" cy="10" rx="5" ry="13" fill="#fff"/><ellipse cx="60" cy="10" rx="5" ry="13" fill="#fff"/><ellipse cx="40" cy="11" rx="2.5" ry="9" fill="#ffb3c7"/><ellipse cx="60" cy="11" rx="2.5" ry="9" fill="#ffb3c7"/><path d="M30,26 Q50,18 70,26" stroke="#fff" stroke-width="3" fill="none"/>`,
+      `<path d="M26,30 Q50,6 74,30" stroke="#e5484d" stroke-width="3" fill="none"/><path d="M29,30 Q50,10 71,30" stroke="#ffd23f" stroke-width="3" fill="none"/><path d="M32,30 Q50,14 68,30" stroke="#3ddc97" stroke-width="3" fill="none"/><path d="M35,30 Q50,18 65,30" stroke="#4cc9f0" stroke-width="3" fill="none"/>`,
+      `<ellipse cx="66" cy="24" rx="6" ry="5" fill="#e5484d"/><path d="M66,19 v10" stroke="#222" stroke-width="1"/><circle cx="64" cy="22" r="1.2" fill="#222"/><circle cx="68" cy="26" r="1.2" fill="#222"/><circle cx="66" cy="19" r="2" fill="#222"/>`,
+      `<path d="M28,30 Q50,8 72,30 Z" fill="#ffd6f0"/><ellipse cx="50" cy="30" rx="30" ry="4" fill="#ffb3c7"/><circle cx="62" cy="22" r="4" fill="#ff7ab6"/><circle cx="62" cy="22" r="1.5" fill="#ffd23f"/>`],
+    ver:[`<path d="M20,28 Q50,6 80,28 Z" fill="#ffd23f"/><ellipse cx="50" cy="28" rx="35" ry="5.5" fill="#f5b700"/><path d="M30,24 Q50,18 70,24" stroke="#e5484d" stroke-width="3" fill="none"/>`,
+      `<path d="M27,30 Q30,12 50,12 Q70,12 73,30 Z" fill="${RN}"/><path d="M48,30 Q70,28 86,34 Q70,36 48,33 Z" fill="${darken(RN,0.8)}"/><circle cx="50" cy="12" r="2.5" fill="#fff"/>`,
+      `${[30,40,50,60,70].map((x,j)=>`<circle cx="${x}" cy="${27-(j%2)*3}" r="4" fill="${['#ff7ab6','#ffd23f','#ff9f43','#ff7ab6','#ffd23f'][j]}"/>`).join('')}`,
+      `<path d="M30,28 Q50,12 70,28" stroke="#4cc9f0" stroke-width="3" fill="none"/><ellipse cx="62" cy="18" rx="7" ry="4" fill="#ffd23f" transform="rotate(-20 62 18)"/><circle cx="64" cy="17" r="1" fill="#222"/>`,
+      `<path d="M26,32 Q26,14 50,14 Q74,14 74,32 Z" fill="#4cc9f0"/><path d="M26,24 h48" stroke="#fff" stroke-width="3"/>`,
+      `<path d="M50,18 l-3,-10 M50,18 l7,-8 M50,18 l-9,-4 M50,18 l10,-2" stroke="#2fa36b" stroke-width="3" stroke-linecap="round"/><circle cx="50" cy="20" r="3" fill="#8a5a2b"/>`],
+    oto:[`${[29,39,50,61,71].map((x,j)=>{const y=26-(j%2)*3;return `<ellipse cx="${x}" cy="${y}" rx="6.5" ry="3.8" fill="${['#e98a3c','#c94c2c','#f2b134','#e98a3c','#c94c2c'][j]}" transform="rotate(${j*30-60} ${x} ${y})"/>`}).join('')}`,
+      `<ellipse cx="48" cy="22" rx="25" ry="8" fill="${R(['#8a5a2b','#c94c2c','#2a2238'])}"/><circle cx="48" cy="14" r="3" fill="#8a5a2b"/>`,
+      `<path d="M30,30 Q30,10 50,10 Q70,10 70,30 Z" fill="#8a5a2b"/><path d="M30,28 h40" stroke="#5c3a1a" stroke-width="4"/><path d="M50,10 q2,-6 5,-6" stroke="#5c3a1a" stroke-width="3" fill="none"/>`,
+      `<path d="M26,34 Q26,12 50,12 Q74,12 74,34 Z" fill="#e98a3c"/><path d="M26,30 h48" stroke="#fff" stroke-width="5"/><circle cx="50" cy="10" r="6" fill="#c94c2c"/>`,
+      `<path d="M60,22 Q66,10 76,14 Q74,24 60,22 Z" fill="#c94c2c"/><path d="M60,22 L72,16" stroke="#8a2f1a" stroke-width="1"/>`,
+      `<path d="M28,30 Q50,16 72,30" stroke="#8a5a2b" stroke-width="3" fill="none"/><circle cx="38" cy="22" r="3" fill="#e5484d"/><circle cx="62" cy="22" r="3" fill="#e5484d"/><ellipse cx="50" cy="19" rx="5" ry="3" fill="#2fa36b"/>`],
+    hal:[`<ellipse cx="50" cy="26" rx="31" ry="5.5" fill="#5b3fd6"/><path d="M34,26 L55,-4 Q60,4 67,26 Z" fill="#5b3fd6"/><rect x="37" y="20" width="28" height="4.5" fill="#ffd23f"/><text x="54" y="16" font-size="6" fill="#ffd23f">★</text>`,
+      `<ellipse cx="50" cy="19" rx="18" ry="13" fill="#ff8c1a"/><path d="M41,8 Q50,4 59,8 M44,10 v16 M56,10 v16" stroke="#e06f00" stroke-width="1.6" fill="none"/><rect x="48" y="2" width="4" height="7" fill="#2fa36b"/><path d="M42,20 l3,-3 l3,3 Z M52,20 l3,-3 l3,3 Z" fill="#3b2a20"/>`,
+      `<path d="M32,24 Q20,10 8,21 Q15,23 17,30 Q24,25 32,30 Z M68,24 Q80,10 92,21 Q85,23 83,30 Q76,25 68,30 Z" fill="#3b2a50"/><path d="M28,28 Q50,16 72,28" stroke="#3b2a50" stroke-width="3" fill="none"/>`,
+      `<path d="M34,26 Q30,12 26,10 Q38,14 40,24 Z M66,26 Q70,12 74,10 Q62,14 60,24 Z" fill="#e5484d"/><path d="M28,28 Q50,18 72,28" stroke="#e5484d" stroke-width="3" fill="none"/>`,
+      `<polygon points="27,28 31,8 42,21" fill="#2a2238"/><polygon points="73,28 69,8 58,21" fill="#2a2238"/><polygon points="30,23 32,13 38,20" fill="#ff7ab6"/><polygon points="70,23 68,13 62,20" fill="#ff7ab6"/>`,
+      `<path d="M28,30 Q50,18 72,30" stroke="#7dff9b" stroke-width="3" fill="none"/><circle cx="38" cy="14" r="5" fill="#fff"/><circle cx="62" cy="14" r="5" fill="#fff"/><circle cx="38" cy="14" r="2.5" fill="#2a2238"/><circle cx="62" cy="14" r="2.5" fill="#2a2238"/><path d="M38,19 v6 M62,19 v6" stroke="#7dff9b" stroke-width="2"/>`]};
+  const FACE={nav:[`<circle cx="50" cy="54" r="3.8" fill="#e5484d"/><circle cx="49" cy="53" r="1.2" fill="#fff" opacity=".8"/>`,`<text x="28" y="60" font-size="6" fill="#ffd23f">✦</text><text x="66" y="60" font-size="6" fill="#ffd23f">✦</text>`,`<circle cx="40" cy="48" r="7" fill="none" stroke="#c43b3b" stroke-width="1.8"/><circle cx="60" cy="48" r="7" fill="none" stroke="#c43b3b" stroke-width="1.8"/><path d="M47,48 h6" stroke="#c43b3b" stroke-width="1.8"/>`],
+    inv:[`<rect x="30" y="41" width="40" height="13" rx="6" fill="#7bc8ff" opacity=".75" stroke="#4f8cff" stroke-width="2"/>`,`<circle cx="50" cy="54" r="3.5" fill="#ff8fa3"/>`,`<text x="28" y="60" font-size="6" fill="#bfe9ff">❄</text><text x="66" y="60" font-size="6" fill="#bfe9ff">❄</text>`],
+    pri:[`<circle cx="31" cy="56" r="3" fill="#ff7ab6"/><circle cx="31" cy="56" r="1.2" fill="#ffd23f"/>`,`<circle cx="40" cy="48" r="7" fill="none" stroke="#ff7ab6" stroke-width="1.8"/><circle cx="60" cy="48" r="7" fill="none" stroke="#ff7ab6" stroke-width="1.8"/><path d="M47,48 h6" stroke="#ff7ab6" stroke-width="1.8"/>`,`<text x="64" y="60" font-size="7" fill="#ff7ab6">♥</text>`],
+    ver:[`<rect x="31" y="43" width="16" height="10" rx="4" fill="#2a2238"/><rect x="53" y="43" width="16" height="10" rx="4" fill="#2a2238"/><path d="M47,47 h6" stroke="#2a2238" stroke-width="2.4"/><path d="M33,45 l4,0" stroke="#fff" stroke-width="1.4" opacity=".6"/>`,`<path d="M31,43 h18 v10 h-18 Z M51,43 h18 v10 h-18 Z" fill="#ff5d8f" opacity=".85"/><path d="M49,47 h2" stroke="#ff5d8f" stroke-width="2"/>`,`<ellipse cx="50" cy="45" rx="22" ry="9" fill="#7bc8ff" opacity=".45" stroke="#2a2238" stroke-width="1.6"/>`],
+    oto:[`<circle cx="40" cy="48" r="7" fill="none" stroke="#8a5a2b" stroke-width="2"/><circle cx="60" cy="48" r="7" fill="none" stroke="#8a5a2b" stroke-width="2"/><path d="M47,48 h6" stroke="#8a5a2b" stroke-width="2"/>`,`<ellipse cx="31" cy="57" rx="3" ry="1.8" fill="#e98a3c" transform="rotate(-30 31 57)"/>`,`<circle cx="50" cy="54" r="3" fill="#c94c2c"/>`],
+    hal:[`<path d="M32,54 l-6,-1 M32,56 l-6,1 M68,54 l6,-1 M68,56 l6,1" stroke="#2a2238" stroke-width="1.2"/><circle cx="50" cy="54" r="2" fill="#2a2238"/>`,`<path d="M30,42 Q40,38 50,44 Q60,38 70,42 L68,52 Q60,48 50,52 Q40,48 32,52 Z" fill="#2a2238" opacity=".9"/>`,`<path d="M36,60 l2,3 l2,-3 M60,60 l2,3 l2,-3" fill="#fff" stroke="#2a2238" stroke-width=".6"/>`]};
+  const NECK={nav:[`<path d="M28,71 Q50,79 72,71 L72,77 Q50,85 28,77 Z" fill="#e5484d"/><path d="M34,73 v6 M44,75 v6 M56,75 v6 M66,73 v6" stroke="#fff" stroke-width="3"/><rect x="60" y="75" width="8" height="17" rx="2" fill="#2f8f5b"/>`,`<path d="M40,71 l10,5 l-10,5 Z M60,71 l-10,5 l10,5 Z" fill="#e5484d"/><circle cx="50" cy="76" r="3" fill="#ffd23f"/>`,`<path d="M30,72 Q50,80 70,72" stroke="#e5484d" stroke-width="4" fill="none"/><circle cx="50" cy="80" r="4" fill="#ffd23f" stroke="#e0a800"/><path d="M48,81 h4" stroke="#8a5a2b"/>`],
+    inv:[`<path d="M28,71 Q50,79 72,71 L72,77 Q50,85 28,77 Z" fill="${RN}"/><rect x="60" y="75" width="8" height="17" rx="2" fill="${RN}"/><path d="M60,88 h8" stroke="#fff" stroke-width="2"/>`,`<path d="M30,72 Q50,80 70,72" stroke="#fff" stroke-width="5" fill="none"/>`,`<path d="M40,71 l10,5 l-10,5 Z M60,71 l-10,5 l10,5 Z" fill="${RN}"/>`],
+    pri:[`${[32,40,50,60,68].map((x,j)=>`<circle cx="${x}" cy="${74+(j===2?3:j%2?2:0)}" r="3" fill="#fff"/><circle cx="${x}" cy="${74+(j===2?3:j%2?2:0)}" r="1.2" fill="#ffd23f"/>`).join('')}`,`<path d="M40,71 l10,5 l-10,5 Z M60,71 l-10,5 l10,5 Z" fill="#ff7ab6"/>`,`<path d="M36,72 Q50,90 64,72 Z" fill="#fff" stroke="#ffb3c7" stroke-width="1.5"/>`],
+    ver:[`${[30,38,46,54,62,70].map((x,j)=>`<circle cx="${x}" cy="${73+(j%2)*3}" r="3.2" fill="${['#ff7ab6','#ffd23f','#ff9f43'][j%3]}"/>`).join('')}`,`<path d="M40,71 l10,5 l-10,5 Z M60,71 l-10,5 l10,5 Z" fill="#4cc9f0"/>`,`<path d="M36,72 Q50,90 64,72 Z" fill="#fff" stroke="#7bc8ff" stroke-width="1.5"/>`],
+    oto:[`<path d="M28,71 Q50,79 72,71 L72,77 Q50,85 28,77 Z" fill="#e98a3c"/><rect x="60" y="75" width="8" height="17" rx="2" fill="#c94c2c"/>`,`<path d="M40,71 l10,5 l-10,5 Z M60,71 l-10,5 l10,5 Z" fill="#8a5a2b"/>`,`<path d="M28,71 Q50,79 72,71 L72,77 Q50,85 28,77 Z" fill="#f2b134"/><path d="M34,74 v5 M44,76 v5 M56,76 v5 M66,74 v5" stroke="#c94c2c" stroke-width="2"/>`],
+    hal:[``,`<path d="M40,71 l10,5 l-10,5 Z M60,71 l-10,5 l10,5 Z" fill="#ff8c1a"/><circle cx="50" cy="76" r="2.5" fill="#2a2238"/>`,`<path d="M30,72 Q50,80 70,72" stroke="#ff8c1a" stroke-width="4" fill="none" stroke-dasharray="4 3"/>`]};
+  const HAND={nav:[`<rect x="73" y="76" width="16" height="14" rx="2" fill="#4f8cff"/><path d="M81,76 v14 M73,83 h16" stroke="#ffd23f" stroke-width="2.6"/><path d="M81,76 q-5,-6 -2,-7 q3,0 2,7 q1,-7 4,-7 q3,1 -2,7" fill="#ffd23f"/>`,
+      `<path d="M80,96 V74 Q80,66 86,66 Q92,66 92,72" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M80,96 V74 Q80,66 86,66 Q92,66 92,72" stroke="#e5484d" stroke-width="5" fill="none" stroke-linecap="round" stroke-dasharray="3 3"/>`,
+      `<circle cx="83" cy="72" r="5" fill="#c98a4b"/><path d="M83,77 l-7,4 l2,2 l5,-3 l0,10 l-4,6 h3 l3,-4 l3,4 h3 l-4,-6 l0,-10 l5,3 l2,-2 l-7,-4 Z" fill="#c98a4b"/><circle cx="81.5" cy="71" r=".9" fill="#222"/><circle cx="84.5" cy="71" r=".9" fill="#222"/><path d="M81,74 q2,1.5 4,0" stroke="#fff" stroke-width=".8" fill="none"/><circle cx="83" cy="82" r=".9" fill="#fff"/><circle cx="83" cy="86" r=".9" fill="#fff"/>`,
+      `<rect x="74" y="76" width="13" height="15" rx="3" fill="#fff" stroke="#e5484d" stroke-width="2"/><path d="M87,80 q6,0 6,4 q0,4 -6,4" stroke="#e5484d" stroke-width="2" fill="none"/><ellipse cx="80.5" cy="77" rx="5" ry="2" fill="#8a5a2b"/><path d="M78,72 q2,-3 0,-6 M83,72 q2,-3 0,-6" stroke="#fff" stroke-width="1.4" fill="none" opacity=".9"/>`,
+      `<path d="M78,92 L86,72" stroke="#8a5a2b" stroke-width="2.4"/><text x="80" y="76" font-size="16" fill="#ffd23f" stroke="#f2b134" stroke-width=".7">★</text>`,
+      `<circle cx="82" cy="80" r="7" fill="#fff" stroke="#cfe8ff" stroke-width="1.5"/><circle cx="80" cy="78" r="1.6" fill="#cfe8ff"/>`],
+    inv:[`<circle cx="82" cy="80" r="7" fill="#fff" stroke="#cfe8ff" stroke-width="1.5"/>`,`<rect x="74" y="76" width="13" height="15" rx="3" fill="${RN}"/><path d="M87,80 q6,0 6,4 q0,4 -6,4" stroke="${RN}" stroke-width="2" fill="none"/><ellipse cx="80.5" cy="77" rx="5" ry="2" fill="#8a5a2b"/><circle cx="80" cy="75" r="2" fill="#fff"/>`,`<circle cx="77" cy="86" r="5" fill="${RN}"/>`,`<path d="M74,92 h14 l2,-4 h-6 v-10 h-6 v14" fill="#fff" stroke="#9aa" stroke-width="1"/><path d="M74,94 h16" stroke="#aab" stroke-width="2"/>`,`<path d="M80,96 L84,70" stroke="#8a5a2b" stroke-width="2"/><path d="M84,70 l-6,-4 l8,-2 Z" fill="#e5484d"/>`,`<ellipse cx="83" cy="80" rx="7" ry="5" fill="#fff"/><circle cx="80" cy="79" r=".8" fill="#222"/><circle cx="85" cy="79" r=".8" fill="#222"/><path d="M80,83 h6" stroke="#ff8c1a" stroke-width="1.6"/>`],
+    pri:[`${[[80,70],[86,72],[83,66]].map(([x,y],j)=>`<circle cx="${x}" cy="${y}" r="3.6" fill="${['#ff7ab6','#ffd23f','#b8a6ff'][j]}"/>`).join('')}<path d="M82,74 L80,92 M84,74 L80,92" stroke="#2fa36b" stroke-width="1.6"/>`,
+      `<path d="M74,80 h12 l2,10 h-16 Z" fill="#4cc9f0"/><path d="M86,82 l8,-6" stroke="#4cc9f0" stroke-width="3"/><circle cx="94" cy="76" r="2" fill="#4cc9f0"/>`,
+      `<ellipse cx="82" cy="82" rx="6" ry="8" fill="${R(['#ffd6f0','#cfefff','#fff4b8'])}"/><path d="M76,82 l3,-2 l3,2 l3,-2 l3,2" stroke="#ff7ab6" stroke-width="1.4" fill="none"/>`,
+      `<path d="M80,96 L84,66" stroke="#8a5a2b" stroke-width="1.6"/><path d="M84,58 l8,8 l-8,8 l-8,-8 Z" fill="#ff7ab6"/><path d="M84,74 q4,8 -2,14" stroke="#ff7ab6" stroke-width="1" fill="none"/>`,
+      `<circle cx="82" cy="78" r="6" fill="#e5484d"/><path d="M82,72 q1,-3 3,-3" stroke="#2fa36b" stroke-width="1.6" fill="none"/>`,`<path d="M82,90 L82,72" stroke="#2fa36b" stroke-width="2"/><circle cx="82" cy="68" r="5" fill="#ffd23f"/><circle cx="82" cy="68" r="2" fill="#ff9f43"/>`],
+    ver:[`<path d="M78,78 l5,16 l5,-16 Z" fill="#e3a35c"/><circle cx="83" cy="74" r="6.5" fill="#ff9fb0"/><circle cx="83" cy="68" r="5" fill="#a8f0d8"/><circle cx="85" cy="66" r="1" fill="#e5484d"/>`,
+      `<circle cx="83" cy="80" r="9" fill="#fff"/><path d="M74,80 a9,9 0 0 1 18,0" fill="#e5484d"/><path d="M83,71 v18" stroke="#4cc9f0" stroke-width="3"/>`,
+      `<path d="M75,78 h14 l-2,14 h-10 Z" fill="#ffd23f"/><path d="M76,78 q7,-10 12,0" stroke="#e5484d" stroke-width="1.6" fill="none"/>`,
+      `<path d="M73,80 a10,10 0 0 0 20,0 Z" fill="#2fa36b"/><path d="M75,80 a8,8 0 0 0 16,0 Z" fill="#ff5d6d"/><circle cx="80" cy="84" r=".9" fill="#222"/><circle cx="86" cy="84" r=".9" fill="#222"/>`,
+      `<path d="M80,96 L84,66" stroke="#8a5a2b" stroke-width="2"/><path d="M84,66 l-10,6 l10,2 Z" fill="#ff5d8f"/>`,`<path d="M79,78 h8 l-1,14 h-6 Z" fill="#ff9f43"/><path d="M83,78 l3,-10" stroke="#e5484d" stroke-width="2"/>`],
+    oto:[`<path d="M82,90 L82,78" stroke="#8a5a2b" stroke-width="2"/><path d="M82,66 l4,6 l5,-2 l-2,6 l4,3 l-11,3 l-11,-3 l4,-3 l-2,-6 l5,2 Z" fill="#e98a3c"/>`,
+      `<circle cx="82" cy="80" r="7" fill="#e5484d"/><path d="M82,73 q1,-4 3,-4" stroke="#8a5a2b" stroke-width="1.6" fill="none"/><ellipse cx="86" cy="72" rx="3" ry="1.6" fill="#2fa36b"/>`,
+      `<path d="M82,96 V72" stroke="#2a2238" stroke-width="2"/><path d="M68,74 Q82,56 96,74 Q92,70 89,74 Q85,70 82,74 Q79,70 75,74 Q72,70 68,74 Z" fill="${RN}"/>`,
+      `<rect x="80" y="80" width="5" height="10" rx="2" fill="#fff"/><path d="M74,82 Q82,68 91,82 Z" fill="#e5484d"/><circle cx="79" cy="77" r="1.5" fill="#fff"/><circle cx="85" cy="75" r="1.5" fill="#fff"/>`,
+      `<ellipse cx="82" cy="82" rx="6" ry="7" fill="#b07a3c"/><path d="M76,78 Q82,70 88,78 Z" fill="#6b4220"/>`,`<rect x="74" y="80" width="16" height="12" rx="3" fill="#c94c2c"/><path d="M74,84 h16" stroke="#fff" stroke-width="2"/>`],
+    hal:[`<path d="M74,78 h16 l-2,14 h-12 Z" fill="#ff8c1a"/><path d="M77,82 l2,2 l2,-2 M83,82 l2,2 l2,-2 M78,88 q4,3 8,0" stroke="#3b2a20" stroke-width="1.4" fill="none"/><path d="M74,78 q8,-8 16,0" stroke="#3b2a20" stroke-width="1.6" fill="none"/>`,
+      `<path d="M82,96 V76" stroke="#fff" stroke-width="2"/><circle cx="82" cy="72" r="7" fill="#ff5d8f"/><path d="M82,72 m-5,0 a5,5 0 1 0 5,-5" stroke="#fff" stroke-width="1.6" fill="none"/>`,
+      `<path d="M80,96 L86,70" stroke="#2a2238" stroke-width="2.4"/><text x="81" y="72" font-size="12" fill="#ffd23f">★</text>`,
+      `<path d="M82,96 V80" stroke="#fff" stroke-width="2"/><path d="M76,82 Q76,70 82,70 Q88,70 88,82 l-2,-2 l-2,2 l-2,-2 l-2,2 l-2,-2 Z" fill="#fff"/><circle cx="80" cy="76" r=".9" fill="#222"/><circle cx="84" cy="76" r=".9" fill="#222"/>`,
+      `<rect x="75" y="80" width="14" height="10" rx="2" fill="#9b5de5"/><path d="M75,80 l7,-5 l7,5" fill="#7b3fd6"/>`,`<circle cx="82" cy="82" r="6" fill="#2a2238"/><path d="M78,80 l2,2 M86,80 l-2,2" stroke="#7dff9b" stroke-width="1.6"/>`]};
+  const pickL=(T,ix)=>{const a=T[se]||T.nav;return ix>=0?a[ix%a.length]:''};
+  if(!(se==='hal'&&L.neck===0))o+=pickL(NECK,L.neck);
+  if(!hood||r()<0.5)o+=pickL(HEAD,L.head);
+  o+=pickL(FACE,L.face)+pickL(HAND,L.hand)+(L.buddy>=0?(BUD[se]||BUD.nav)[L.buddy]:'');
+  if(rare)o+=`<path d="M35,6 l4,9 l6,-9 l5,9 l5,-9 l6,9 l4,-9 l-2,15 h-26 Z" fill="#ffc23d" stroke="#d99a00" stroke-width="1"/><circle cx="50" cy="13" r="1.8" fill="#e5484d"/><circle cx="40" cy="15" r="1.3" fill="#4cc9f0"/><circle cx="60" cy="15" r="1.3" fill="#3ddc97"/><text x="4" y="22" font-size="13" fill="#ffc23d">✦</text><text x="84" y="96" font-size="11" fill="#ffc23d">✦</text><text x="86" y="30" font-size="8" fill="#ffc23d">✦</text>`;
   return o+'</svg>'}
 const stickerArt=(k,sz=64)=>baby(k,sz);
 
-function album(){const cur=curSeason();const order=[cur,...SEASONS.filter(s=>s!==cur)];const tot=Object.keys(S.stickers).filter(k=>parseStk(k)).length;
-  $app.innerHTML=header('Mi álbum')+`<p style="font-weight:700;opacity:.85;margin:0">Mini bebés: ${tot} de ${STICKERS.length}. Cada misión te regala uno, las perfectas dos y los cofres otro. En cada temporada llegan bebés nuevos con sus accesorios. Los dorados ✦ son muy difíciles.</p>`+
-  order.map(se=>{const ks=seasonStickers(se.id);const got=ks.filter(k=>S.stickers[k]).length;const isCur=se===cur;if(!isCur&&!got)return `<div style="margin-top:18px;font-weight:800;opacity:.6">${se.ico} ${se.name} · llegarán en su temporada</div>`;
-    return `<div style="margin-top:18px;font-family:'Baloo 2';font-size:20px;font-weight:800">${se.ico} ${se.name} <span style="font-size:14px;opacity:.75">${got}/${ks.length}${isCur?' · ¡temporada actual!':''}</span></div>
-    <div class="album">${ks.map(k=>S.stickers[k]?`<div class="stk ${isRareStk(k)?'rare':''}">${baby(k,62)}<span class="mn">${stickerName(k)}</span>${S.stickers[k]>1?`<span class="cnt">×${S.stickers[k]}</span>`:''}</div>`:`<div class="stk miss ${isRareStk(k)?'rare':''}">${isRareStk(k)?'✦':'?'}</div>`).join('')}</div>`}).join('');
-  document.getElementById('back').onclick=home}
+let ALBTAB='mio',FRIENDS=null;
+async function loadFriends(){if(window.OFFLINE)return [];try{FRIENDS=(await API.get('/api/data?what=friends&student='+API.sid)).friends||[]}catch(e){FRIENDS=[]}return FRIENDS}
+function stkCell(k,mine,fr){const has=!!S.stickers[k];const rare=isRareStk(k);
+  if(fr===undefined)return has?`<div class="stk ${rare?'rare':''}">${baby(k,62)}<span class="mn">${stickerName(k)}</span>${S.stickers[k]>1?`<span class="cnt">×${S.stickers[k]}</span>`:''}</div>`:`<div class="stk miss ${rare?'rare':''}">${rare?'✦':'?'}</div>`;
+  const fh=!!fr[k];if(!has&&!fh)return `<div class="stk miss ${rare?'rare':''}">${rare?'✦':'?'}</div>`;
+  return `<div class="stk ${rare?'rare':''} ${has?'':'ghost'}">${baby(k,62)}<span class="mn">${stickerName(k)}</span><span class="who">${has?'<i class="me">Tú</i>':''}${fh?'<i class="fr">'+esc(FRIENDS.find(f=>f.stickers===fr).name.slice(0,1))+'</i>':''}</span></div>`}
+async function album(){const cur=curSeason();const order=[cur,...SEASONS.filter(s=>s!==cur)];const mine=Object.keys(S.stickers).filter(k=>parseStk(k));
+  if(FRIENDS===null)await loadFriends();const fr=ALBTAB!=='mio'?FRIENDS.find(f=>String(f.id)===ALBTAB):null;
+  const curMine=seasonStickers(cur.id).filter(k=>S.stickers[k]).length;
+  const race=FRIENDS.length?`<div class="race"><div class="rtitle">🏁 Carrera de ${cur.name} ${cur.ico}</div>${[{name:S.name||'Tú',n:curMine,me:true},...FRIENDS.map(f=>({name:f.name,n:seasonStickers(cur.id).filter(k=>f.stickers[k]).length}))].sort((a,b)=>b.n-a.n).map((x,j)=>`<div class="rrow ${x.me?'me':''}"><span class="rpos">${j===0&&x.n?'🏆':j+1}</span><b>${esc(x.name)}${x.me?' (tú)':''}</b><div class="rbar"><i style="width:${Math.round(x.n/PER_SEASON*100)}%"></i></div><span class="rn">${x.n}/${PER_SEASON}</span></div>`).join('')}</div>`:'';
+  const tabs=FRIENDS.length?`<div class="atabs"><button data-t="mio" class="${ALBTAB==='mio'?'on':''}">Mi álbum</button>${FRIENDS.map(f=>`<button data-t="${f.id}" class="${ALBTAB===String(f.id)?'on':''}">Comparar con ${esc(f.name)}</button>`).join('')}</div>`:'';
+  let cmp='';if(fr){const a=mine.filter(k=>!fr.stickers[k]).length,b=Object.keys(fr.stickers).filter(k=>!S.stickers[k]).length,both=mine.filter(k=>fr.stickers[k]).length;
+    cmp=`<div class="cmpbox"><div><b>${a}</b>tienes tú y ${esc(fr.name)} no</div><div><b>${both}</b>tenéis las dos</div><div><b>${b}</b>tiene ${esc(fr.name)} y tú no</div></div>`}
+  $app.innerHTML=header('Mi álbum')+`<p style="font-weight:700;opacity:.85;margin:0">Mini bebés: ${mine.length} de ${STICKERS.length}. Cada misión te regala uno nuevo (nunca repetido), las perfectas dos y los cofres otro. Cada temporada llegan ${PER_SEASON} bebés con sus accesorios; los dorados ✦ son muy difíciles.</p>`+race+tabs+cmp+
+  order.map(se=>{const ks=seasonStickers(se.id);const got=ks.filter(k=>S.stickers[k]).length;const fgot=fr?ks.filter(k=>fr.stickers[k]).length:0;const isCur=se===cur;
+    if(!isCur&&!got&&!fgot)return `<div style="margin-top:18px;font-weight:800;opacity:.6">${se.ico} ${se.name} · llegarán en su temporada</div>`;
+    return `<div style="margin-top:18px;font-family:'Baloo 2';font-size:20px;font-weight:800">${se.ico} ${se.name} <span style="font-size:14px;opacity:.75">${got}/${ks.length}${fr?' · '+esc(fr.name)+' '+fgot:''}${isCur?' · ¡temporada actual!':''}</span></div>
+    <div class="album">${ks.map(k=>stkCell(k,true,fr?fr.stickers:undefined)).join('')}</div>`}).join('');
+  document.getElementById('back').onclick=home;
+  $app.querySelectorAll('.atabs button').forEach(b=>b.onclick=()=>{ALBTAB=b.dataset.t;album()});
+  $app.querySelectorAll('.stk:not(.miss)').forEach(c=>c.onclick=()=>{const sv=c.querySelector('svg');if(!sv)return;const m=document.createElement('div');m.className='modal';m.innerHTML=`<div class="card" style="text-align:center"><div style="display:flex;justify-content:center">${sv.outerHTML.replace(/width="62" height="62"/,'width="230" height="230"')}</div><h3 style="font-family:'Baloo 2';font-size:26px;margin:4px 0">${c.querySelector('.mn').textContent}</h3><button class="btn" style="width:100%" id="zok">Cerrar</button></div>`;document.body.appendChild(m);m.querySelector('#zok').onclick=()=>m.remove()})}
 
 /* ===================== pizarra para hacer las cuentas ===================== */
 function addBoard(q,sk){if(q.kind!=='num'||!sk||sk.subject!=='mat')return;const ans=document.getElementById('ans');if(!ans)return;
@@ -1619,17 +1730,32 @@ function xmasHome(){if(!XMAS())return;const app=document.getElementById('app')||
     app.prepend(L)}
   if(!document.getElementById('xban')){const pa=document.getElementById('pa');const first=app.querySelector('.card,.goal,.mission');
     const b=document.createElement('div');b.id='xban';b.className='xban';
-    b.innerHTML=`<span class="xtree">🎄</span><div style="flex:1"><b>¡Feliz Navidad${S.name?', '+esc(S.name):''}!</b><div style="font-size:13px;opacity:.9">Esta temporada llegan los mini bebés navideños. ¡Consíguelos todos!</div></div><button class="btn sm" id="xalb" style="background:#fff;color:#c43b3b;box-shadow:0 4px 0 #f3c6c6">Álbum</button>`;
+    b.innerHTML=`<span class="xtree">🎄</span><div style="flex:1"><b>¡Feliz Navidad${S.name?', '+esc(S.name):''}!</b><div style="font-size:13px;opacity:.9">Esta temporada llegan los mini bebés navideños. ¡Consíguelos todos!</div></div><div style="display:flex;flex-direction:column;gap:6px"><button class="btn sm" id="xadv" style="background:#ffd23f;color:#8f2424;box-shadow:0 4px 0 #d9a800">🎁 Adviento</button><button class="btn sm" id="xalb" style="background:#fff;color:#c43b3b;box-shadow:0 4px 0 #f3c6c6">Álbum</button></div>`;
     const anchor=app.querySelector('.hero')||app.firstElementChild?.nextElementSibling;if(anchor&&anchor.parentNode)anchor.parentNode.insertBefore(b,anchor.nextSibling);else app.appendChild(b);
-    b.querySelector('#xalb').onclick=album}
+    b.querySelector('#xalb').onclick=album;b.querySelector('#xadv').onclick=advent}
+  if(!document.getElementById('xground')){const g=document.createElement('div');g.id='xground';g.innerHTML=`<svg viewBox="0 0 400 60" preserveAspectRatio="none"><path d="M0,30 Q40,8 90,26 Q140,42 190,20 Q240,4 290,24 Q340,40 400,18 V60 H0 Z" fill="#eef6ff"/><path d="M0,40 Q60,24 120,38 Q180,50 240,34 Q300,22 400,36 V60 H0 Z" fill="#fff"/></svg>`;document.body.appendChild(g)}
+  if(!document.getElementById('xsleigh')){const sl=document.createElement('div');sl.id='xsleigh';sl.innerHTML=`<svg width="190" height="60" viewBox="0 0 190 60"><g fill="#fff" opacity=".95"><path d="M118,38 h44 q10,0 14,-10 l4,0 q-2,18 -20,20 h-44 Z"/><path d="M114,50 h66 q6,0 8,-6" stroke="#fff" stroke-width="2.5" fill="none"/><circle cx="150" cy="26" r="7"/><path d="M143,22 L150,8 L158,22 Z" fill="#e5484d"/><circle cx="150" cy="8" r="2.5"/>${[0,1,2].map(j=>`<g transform="translate(${j*34},${8+(j%2)*4})"><ellipse cx="20" cy="30" rx="13" ry="6"/><circle cx="34" cy="24" r="4.5"/><path d="M34,20 l3,-8 M34,20 l-2,-8 M37,14 l4,-2" stroke="#fff" stroke-width="1.8"/><path d="M12,35 l-3,8 M26,35 l3,8" stroke="#fff" stroke-width="2"/></g>`).join('')}<path d="M38,38 Q80,30 118,40" stroke="#ffd23f" stroke-width="1.5" fill="none"/></g>${[0,1,2].map(j=>`<circle cx="${38+j*34}" cy="${33+(j%2)*4}" r="2.2" fill="${j===0?'#ff4d6d':'#ffd23f'}"/>`).join('')}</svg>`;document.body.appendChild(sl)}
   snowStart()}
+function advent(){const now=new Date(),y=now.getFullYear(),m=now.getMonth()+1,d=now.getDate();const key='adv'+y;S[key]=S[key]||[];const opened=S[key];
+  const can=m===12&&d<=24;const md=document.createElement('div');md.className='modal';
+  const order=[7,15,2,20,11,4,23,9,17,1,13,6,19,3,24,10,16,5,21,12,8,18,14,22];
+  md.innerHTML=`<div class="card" style="max-width:460px;text-align:center"><h3 style="font-family:'Baloo 2';font-size:26px;margin:0">🎁 Calendario de Adviento</h3><p class="muted" style="font-weight:700;margin:4px 0 10px">${can?'Abre la casilla de hoy y llévate un premio. ¡Una cada día hasta Nochebuena!':'El calendario es del 1 al 24 de diciembre.'}</p>
+   <div class="advg">${order.map(n=>{const isO=opened.includes(n),isT=can&&n===d&&!isO,past=m===12&&n<d&&!isO;return `<button class="adv ${isO?'op':''} ${isT?'today':''} ${past?'past':''}" data-n="${n}" ${isT?'':'disabled'}>${isO?'⭐':n}</button>`}).join('')}</div>
+   <div id="advout"></div><button class="btn ghost" style="width:100%;margin-top:10px;background:#efeaff;color:#5b3fd6;box-shadow:0 5px 0 #d8cfff" id="advx">Cerrar</button></div>`;
+  document.body.appendChild(md);md.querySelector('#advx').onclick=()=>{md.remove();home()};
+  const b=md.querySelector('.adv.today');if(b)b.onclick=()=>{opened.push(d);const g=d===24?60:15+Math.floor(Math.random()*16);S.gems+=g;const k=pickSticker();if(k)S.stickers[k]=(S.stickers[k]||0)+1;Store.saveState(S);beep('win');b.classList.remove('today');b.classList.add('op','pop');b.textContent='⭐';b.disabled=true;
+    md.querySelector('#advout').innerHTML=`<div class="reward" style="justify-content:center;font-size:18px;margin-top:10px">💎 +${g} gemas</div>${k?`<div class="reward" style="justify-content:center;gap:8px">${baby(k,70)} ¡${stickerName(k)} para tu álbum!</div>`:''}`;
+    MASTERED_NEW=MASTERED_NEW||[];try{burst()}catch(e){}}}
+function burst(){const cv=document.createElement('canvas');cv.style.cssText='position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:99';document.body.appendChild(cv);const cx=cv.getContext('2d');cv.width=innerWidth;cv.height=innerHeight;
+  const C=['#ff4d6d','#ffd23f','#3ddc97','#4cc9f0','#ffffff'];const P=Array.from({length:120},()=>({x:innerWidth/2,y:innerHeight/2,vx:(Math.random()-0.5)*16,vy:(Math.random()-0.7)*16,r:Math.random()*5+3,c:C[Math.random()*5|0]}));let t=0;
+  (function f(){cx.clearRect(0,0,cv.width,cv.height);for(const p of P){p.vy+=0.35;p.x+=p.vx;p.y+=p.vy;cx.fillStyle=p.c;cx.fillRect(p.x,p.y,p.r,p.r*0.6)}if(++t<120)requestAnimationFrame(f);else cv.remove()})()}
 let SNOW=null;
 function snowStart(){if(SNOW||!XMAS()||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
   const cv=document.createElement('canvas');cv.id='snow';cv.style.cssText='position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:0';document.body.appendChild(cv);const ap=document.getElementById('app');if(ap){ap.style.position='relative';ap.style.zIndex=1}
   const cx=cv.getContext('2d');let W,H;const fit=()=>{W=cv.width=innerWidth;H=cv.height=innerHeight};fit();addEventListener('resize',fit);
   const F=Array.from({length:46},()=>({x:Math.random()*innerWidth,y:Math.random()*innerHeight,r:Math.random()*2.6+1.2,v:Math.random()*0.6+0.35,w:Math.random()*6.28,s:Math.random()<0.25}));
   SNOW={cv};let last=0;
-  (function f(t){requestAnimationFrame(f);if(t-last<33)return;last=t;const show=!!document.getElementById('pa')||!!document.querySelector('.album');cv.style.opacity=show?1:0;if(!show||document.hidden)return;
+  (function f(t){requestAnimationFrame(f);if(t-last<33)return;last=t;const show=!!document.getElementById('pa')||!!document.querySelector('.album');cv.style.opacity=show?1:0;['xground','xsleigh'].forEach(id=>{const e=document.getElementById(id);if(e)e.style.display=show?'':'none'});if(!show||document.hidden)return;
     cx.clearRect(0,0,W,H);for(const p of F){p.y+=p.v;p.w+=0.02;p.x+=Math.sin(p.w)*0.4;if(p.y>H+8){p.y=-8;p.x=Math.random()*W}
       cx.globalAlpha=0.85;cx.fillStyle='#fff';if(p.s){cx.font=(p.r*5)+'px serif';cx.fillText('❄',p.x,p.y)}else{cx.beginPath();cx.arc(p.x,p.y,p.r,0,7);cx.fill()}}cx.globalAlpha=1})(0)}
 (function(){const st=document.createElement('style');st.textContent=`.xlights{position:relative;height:38px;margin:-6px -4px 4px;pointer-events:none}
@@ -1639,7 +1765,38 @@ function snowStart(){if(SNOW||!XMAS()||matchMedia('(prefers-reduced-motion: redu
 @keyframes xtw{0%,100%{opacity:1;filter:brightness(1.2)}50%{opacity:.35;filter:brightness(.7);box-shadow:0 0 2px 0 var(--c)}}
 .xban{display:flex;align-items:center;gap:12px;margin:12px 0;padding:12px 14px;border-radius:20px;color:#fff;background:linear-gradient(135deg,#c43b3b,#e5484d 55%,#2f8f5b);box-shadow:0 6px 0 #8f2424,0 14px 30px #0004;position:relative;overflow:hidden}
 .xban:after{content:'';position:absolute;inset:0;background:repeating-linear-gradient(45deg,#ffffff10 0 10px,transparent 10px 20px);pointer-events:none}
+#xground{position:fixed;left:0;right:0;bottom:0;height:46px;z-index:0;pointer-events:none}#xground svg{width:100%;height:100%;display:block}
+#xsleigh{position:fixed;top:70px;left:-220px;z-index:0;pointer-events:none;animation:sleigh 26s linear infinite;animation-delay:3s}
+@keyframes sleigh{0%{transform:translate(0,0)}22%{transform:translate(calc(100vw + 440px),-40px)}100%{transform:translate(calc(100vw + 440px),-40px)}}
+.advg{display:grid;grid-template-columns:repeat(6,1fr);gap:7px}.adv{aspect-ratio:1;border-radius:12px;border:0;font-family:'Baloo 2';font-weight:800;font-size:20px;color:#fff;background:linear-gradient(135deg,#c43b3b,#e5484d);box-shadow:0 3px 0 #8f2424}
+.adv:nth-child(3n){background:linear-gradient(135deg,#2f8f5b,#3ddc97);box-shadow:0 3px 0 #1d6b42}.adv:nth-child(4n){background:linear-gradient(135deg,#5b3fd6,#7b5cff);box-shadow:0 3px 0 #3d2a9a}
+.adv.op{background:#fff4d6;color:#d99a00;box-shadow:0 3px 0 #f2d27a}.adv.past{opacity:.45}.adv.today{outline:4px solid #ffd23f;animation:advp 1s ease-in-out infinite;cursor:pointer}.adv.pop{animation:pop .5s}
+@keyframes advp{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
 .xban .xtree{font-size:38px;animation:xsw 2.4s ease-in-out infinite;display:inline-block}
 @keyframes xsw{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(6deg) scale(1.06)}}`;document.head.appendChild(st)})();
+
+(function(){const st=document.createElement('style');st.textContent=`.race{margin-top:14px;background:#ffffff14;border:2px solid #ffffff26;border-radius:20px;padding:12px 14px}
+.race .rtitle{font-family:'Baloo 2';font-size:19px;font-weight:800;margin-bottom:6px}
+.rrow{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:15px}.rrow.me b{color:#ffd23f}.rpos{width:26px;text-align:center;font-weight:800}
+.rbar{flex:1;height:12px;border-radius:7px;background:#ffffff22;overflow:hidden}.rbar i{display:block;height:100%;background:linear-gradient(90deg,#ff7ab6,#ffd23f);border-radius:7px}.rn{font-weight:800;font-size:13px;opacity:.85;width:48px;text-align:right}
+.atabs{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}.atabs button{border:0;border-radius:14px;padding:9px 14px;font-weight:800;background:#ffffff1c;color:#fff;font-family:inherit;font-size:14px;cursor:pointer}.atabs button.on{background:#fff;color:#5b3fd6}
+.cmpbox{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}.cmpbox div{background:#fff;color:var(--ink);border-radius:16px;padding:10px;text-align:center;font-size:12px;font-weight:700}.cmpbox b{display:block;font-family:'Baloo 2';font-size:26px;color:#5b3fd6}
+.stk{cursor:pointer;transition:transform .15s}.stk:active{transform:scale(.94)}.stk.ghost svg{filter:grayscale(1);opacity:.45}
+.stk .who{position:absolute;left:4px;top:4px;display:flex;gap:2px}.stk .who i{font-style:normal;font-size:10px;font-weight:800;color:#fff;border-radius:8px;padding:1px 5px}.stk .who .me{background:#16935f}.stk .who .fr{background:#ff7a59}
+.stk.rare{animation:shine 2.6s ease-in-out infinite}@keyframes shine{0%,100%{box-shadow:0 0 0 3px #ffc23d}50%{box-shadow:0 0 0 3px #ffe27a,0 0 18px 4px #ffd23f88}}`;document.head.appendChild(st)})();
+
+/* ---------- aviso de bienvenida a los mini bebés ---------- */
+function babyIntro(){if(S.babyIntro||window.OFFLINE||(API.me&&API.me.user&&API.me.user.role==='admin'))return;S.babyIntro=1;Store.saveState(S);const cur=curSeason();const mine=Object.keys(S.stickers).filter(k=>parseStk(k));
+  const show=(mine.length?mine:seasonStickers(cur.id)).slice(0,5);
+  const m=document.createElement('div');m.className='modal';m.style.zIndex=70;
+  m.innerHTML=`<div class="card" style="text-align:center;max-width:440px;animation:pop .5s cubic-bezier(.2,1.6,.4,1)"><div style="font-size:15px;font-weight:800;color:#ff5d8f;letter-spacing:1px">¡NOVEDAD!</div>
+   <h3 style="font-family:'Baloo 2';font-size:30px;margin:2px 0 6px;line-height:1.1">¡Llegan los mini bebés a la app!</h3>
+   <div style="display:flex;justify-content:center;gap:2px;margin:8px 0">${show.map((k,i)=>`<span style="display:inline-block;animation:wob 1.4s ease-in-out ${i*0.15}s infinite">${baby(k,70)}</span>`).join('')}</div>
+   <p style="font-weight:700;color:var(--muted);line-height:1.45;margin:6px 0">Ahora tus cromos son mini bebés. Cada uno es distinto y ¡nunca te saldrá uno repetido! En cada temporada llegan ${PER_SEASON} nuevos con sus accesorios: ahora los de <b>${cur.name} ${cur.ico}</b>. Los dorados ✦ son los más difíciles.</p>
+   ${mine.length?`<div class="reward" style="justify-content:center">🎁 Ya tienes ${mine.length} bebés en tu álbum</div>`:''}
+   <div class="row" style="gap:10px;margin-top:12px"><button class="btn ghost" style="flex:1;background:#efeaff;color:#5b3fd6;box-shadow:0 5px 0 #d8cfff" id="biok">¡A jugar!</button><button class="btn green" style="flex:1" id="bialb">Ver mi álbum</button></div></div>
+   <style>@keyframes pop{from{transform:scale(.4);opacity:0}to{transform:scale(1);opacity:1}}@keyframes wob{0%,100%{transform:translateY(0) rotate(-4deg)}50%{transform:translateY(-6px) rotate(4deg)}}</style>`;
+  document.body.appendChild(m);try{burst()}catch(e){}beep('win');
+  m.querySelector('#biok').onclick=()=>m.remove();m.querySelector('#bialb').onclick=()=>{m.remove();album()}}
 
 start();

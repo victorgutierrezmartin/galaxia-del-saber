@@ -20,6 +20,11 @@ export default wrap(async (req, res) => {
       exams: exams.map(r => Object.assign({}, r.data, { id: r.id })),
     });
   }
+  // Álbumes de las demás niñas (solo nombre y cromos) para comparar colecciones
+  if (what === 'friends' && m === 'GET') {
+    const r = await sql`select id, name, state->'stickers' as stickers from students where id <> ${sid} order by id`;
+    return res.json({ friends: r.map(x => ({ id: x.id, name: x.name, stickers: Object.fromEntries(Object.entries(x.stickers || {}).filter(([k]) => /^b\d\d-\w+$/.test(k))) })) });
+  }
   if (what === 'state' && m === 'PUT') {
     const s = body(req).state;
     if (!s || typeof s !== 'object') throw fail(400, 'Estado vacío');
