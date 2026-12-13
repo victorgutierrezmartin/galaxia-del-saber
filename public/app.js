@@ -243,7 +243,7 @@ const INTERVAL=[0,1,2,4,7,14];
 function isDue(s){return Date.now()-s.last>=INTERVAL[Math.min(s.box,5)]*DAY*0.9}
 function rank(xp){let r=RANKS[0],i=0;RANKS.forEach((x,k)=>{if(xp>=x[0]){r=x;i=k}});const next=RANKS[i+1];return {name:r[1],i,from:r[0],to:next?next[0]:r[0]+2000}}
 function record(q,ok){
-  const s=Object.assign({},st(q.skill));s.n++;if(ok)s.ok++;s.hist=(s.hist+(ok?'1':'0')).slice(-20);s.box=ok?Math.min(5,s.box+1):Math.max(0,s.box-2);s.last=Date.now();S.skills[q.skill]=s;
+  const s=Object.assign({},st(q.skill));s.n++;if(ok)s.ok++;s.hist=(s.hist+(ok?'1':'0')).slice(-20);s.box=ok?Math.min(5,s.box+1):Math.max(0,s.box-2);s.last=Date.now();S.skills[q.skill]=s;checkMastered(q.skill,s);
   if(q.qid){const r=S.qs[q.qid]||[0,0,0,0];S.qs[q.qid]=[r[0]+1,r[1]+(ok?1:0),dayNum(),ok?1:0]}
 }
 const boostOn=()=>S.boost&&S.boost>Date.now();
@@ -393,7 +393,7 @@ function home(){
     <div class="row" style="margin-top:6px;flex-wrap:wrap;gap:8px"><span class="pill">🏅 ${r.name}</span><span class="pill">🔥 ${S.streak.n}</span><span class="pill">💎 ${S.gems}</span>${S.freezes?`<span class="pill">🧊 ${S.freezes}</span>`:''}${boostOn()?`<span class="boost">⚡ Doble XP</span>`:''}</div>
     <div class="lvlbar"><i style="width:${pct}%"></i></div><div style="font-size:12px;font-weight:800;opacity:.75;margin-top:4px">${S.xp} XP · ${r.to-S.xp} para el siguiente rango</div></div></div>
   <div class="goal">${ring(gp)}<div style="flex:1"><h3>${gp>=1?'¡Meta diaria cumplida!':'Meta diaria'}</h3><div style="font-weight:800;opacity:.85;font-size:14px">${S.day.xp} / ${S.goal} XP hoy · ${S.day.missions} ${S.day.missions===1?'misión':'misiones'}</div><div class="week">${week}</div></div></div>
-  ${newsCard()}${tipCard()}${homeExamCard()}
+  ${newsCard()}${tipCard()}${progressCard()}${homeExamCard()}
   <div class="mission">
     <h2>${S.day.missions?'¡Otra misión!':'Nueva misión'}</h2>
     <div class="msel">${[{id:'mix',name:'🎲 Variado'}].concat(SUBJECTS).map(s=>`<button data-ms="${s.id}" class="${(S.msub||'mix')===s.id?'on':''}">${esc(s.name)}</button>`).join('')}</div>
@@ -416,7 +416,7 @@ function home(){
   if(S.msub&&S.msub!=='mix'&&!subj(S.msub))S.msub='mix';
   document.getElementById('go').onclick=()=>startQuiz(buildMission(S.perMission,S.msub&&S.msub!=='mix'?S.msub:null),'mision');
   document.getElementById('sb').onclick=subjects;document.getElementById('sh').onclick=shop;document.getElementById('avb').onclick=shop;document.getElementById('lg').onclick=achievements;document.getElementById('al').onclick=album;document.getElementById('pa').onclick=pinGate;{const dl=document.getElementById('dl');if(dl)dl.onclick=prepareOffline;const sw=document.getElementById('sw');if(sw)sw.onclick=pickStudent;const lo=document.getElementById('lo');if(lo)lo.onclick=logout;}
-  const ch=document.getElementById('chest');if(ch)ch.onclick=openChest;bindExamBtns();bindNews();bindTip();
+  const ch=document.getElementById('chest');if(ch)ch.onclick=openChest;bindExamBtns();bindNews();bindTip();bindProgress();
 }
 function openChest(){
   const g=R(20,45),s=pickSticker();S.gems+=g;S.stickers[s]=(S.stickers[s]||0)+1;S.day.chest=true;Store.saveState(S);beep('win');
@@ -726,10 +726,11 @@ async function finish(){
     <div>${got.map((s,i)=>`<span class="sticker-new" style="animation-delay:${0.8+i*0.3}s">${stickerArt(s,84)}<small>${MON_NAMES[STICKERS.indexOf(s)]}${STICKERS.indexOf(s)>=RARE_FROM?' ✦':''}</small></span>`).join(' ')}</div>
     <div style="font-size:13px;font-weight:700;color:var(--muted)">${mins} min · llevas ${S.day.missions} ${S.day.missions===1?'misión':'misiones'} hoy</div>
     <div class="row" style="margin-top:16px;gap:10px"><button class="btn ghost" style="flex:1;background:#efeaff;color:#5b3fd6;box-shadow:0 5px 0 #d8cfff" id="h">A la base</button><button class="btn" style="flex:1" id="a">Otra misión</button></div></div>`;
-  beep('win');
+  beep('win');setTimeout(showMastery,900);
   document.getElementById('h').onclick=home;
   document.getElementById('a').onclick=()=>{
-    if(mode.startsWith('grupo:'))startQuiz(buildGroup(mode.slice(6),S.perMission),mode);
+    if(mode.startsWith('repaso:'))startQuiz(weakQuiz(mode.slice(7)),mode);
+    else if(mode.startsWith('grupo:'))startQuiz(buildGroup(mode.slice(6),S.perMission),mode);
     else if(mode.startsWith('asig:'))startQuiz(buildMission(S.perMission,mode.slice(5)),mode);
     else startQuiz(buildMission(S.perMission,S.msub&&S.msub!=='mix'?S.msub:null),'mision')};
 }
@@ -1286,7 +1287,7 @@ async function bootStudent(id){
   if(!window.OFFLINE)await syncOffline(id);
   if(S.fix!==3){try{const ses=await Store.listSessions();if(ses&&ses.length)rebuildFromSessions(ses);S.fix=3;Store.saveState(S)}catch(e){}}
   streakNote=checkStreak();if(streakNote)Store.saveState(S);
-  applyTheme();home();offlinePrompt();
+  initMastered();applyTheme();home();offlinePrompt();
 }
 async function start(){
   if(window.OFFLINE)return bootOffline(window.OFFLINE_SEED||{});
@@ -1440,5 +1441,53 @@ function aiPayload(items,scope){const d=aiPayloadFull(items,scope);const cut=v=>
   while(JSON.stringify(d).length>20000&&d.fallos_recientes.length>10)d.fallos_recientes=d.fallos_recientes.slice(0,d.fallos_recientes.length-5);
   if(JSON.stringify(d).length>20000)d.aciertos_recientes=[];
   return d}
+
+/* ---------- ¿Cómo voy? Indicadores por asignatura y repaso de lo que falla ---------- */
+const isDom=x=>x.n>=8&&mastery(x)>=0.9;
+function weakSkills(sid){return ALL.filter(k=>(!sid||k.subject===sid)).map(k=>[k.id,st(k.id)]).filter(([,x])=>x.n>=2&&mastery(x)<0.75).sort((a,b)=>mastery(a[1])-mastery(b[1])).map(([id])=>id)}
+function weakQuiz(sid){const w=weakSkills(sid==='all'?null:sid).slice(0,4);if(!w.length)return buildMission(S.perMission,sid==='all'?null:sid);
+  const n=Math.max(6,S.perMission||8),out=[];for(let i=0;i<n;i++)out.push(w[i%w.length]);return out}
+function subjStatus(sid){const ks=ALL.filter(k=>k.subject===sid);const pr=ks.filter(k=>st(k.id).n>=2);
+  if(!pr.length)return {k:'none',txt:'Sin empezar',col:'#9b97b8',bg:'#f1eff8',ico:'⚪',pct:0,weak:0,dom:0,total:ks.length};
+  const avg=pr.reduce((a,k)=>a+mastery(st(k.id)),0)/pr.length;const weak=weakSkills(sid).length;const dom=ks.filter(k=>isDom(st(k.id))).length;
+  const r=avg>=0.8&&!weak?{k:'ok',txt:'¡Vas genial!',col:'#16935f',bg:'#e3f8ef',ico:'🟢'}:avg>=0.6?{k:'mid',txt:'Repasa un poco',col:'#b07800',bg:'#fff4d6',ico:'🟡'}:{k:'bad',txt:'Hay que repasar',col:'#c43b3b',bg:'#fde8e8',ico:'🔴'};
+  return Object.assign(r,{pct:Math.round(avg*100),weak,dom,total:ks.length})}
+function progressCard(){const subs=SUBJECTS.filter(s=>ALL.some(k=>k.subject===s.id));if(!subs.length)return '';
+  const allWeak=weakSkills(null).length;
+  return `<div class="card" style="margin-top:14px;padding:18px"><div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><div style="font-family:'Baloo 2';font-size:22px;font-weight:800;flex:1">¿Cómo voy?</div>
+    ${allWeak?`<button class="btn sm" id="pgall" style="background:#ff7a59;box-shadow:0 4px 0 #d9573a">Repasar mis fallos</button>`:''}</div>
+    ${subs.map(sb=>{const x=subjStatus(sb.id);return `<div style="display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:16px;background:${x.bg};margin-top:8px">
+      <div style="flex:1;min-width:0"><div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><b style="font-size:15px">${esc(sb.name)}</b><span style="font-size:13px;font-weight:800;color:${x.col}">${x.ico} ${x.txt}</span>${x.dom?`<span style="font-size:12px;font-weight:800;color:#8a6400">⭐ ${x.dom} dominado${x.dom>1?'s':''}</span>`:''}</div>
+      <div style="height:8px;border-radius:6px;background:#0001;margin-top:6px;overflow:hidden"><div style="height:100%;width:${x.pct}%;background:${x.col};border-radius:6px"></div></div></div>
+      ${x.k==='none'?`<button class="btn sm ghost" style="background:#fff;color:#5b3fd6;box-shadow:0 3px 0 #d8cfff" data-pgs="${sb.id}">Empezar</button>`:x.weak?`<button class="btn sm" style="background:${x.col};box-shadow:0 3px 0 #0003" data-pgw="${sb.id}">Repasar ${x.weak}</button>`:`<button class="btn sm ghost" style="background:#fff;color:#16935f;box-shadow:0 3px 0 #bfe9d6" data-pgs="${sb.id}">Practicar</button>`}
+    </div>`}).join('')}</div>`}
+function bindProgress(){const a=document.getElementById('pgall');if(a)a.onclick=()=>startQuiz(weakQuiz('all'),'repaso:all');
+  document.querySelectorAll('[data-pgw]').forEach(b=>b.onclick=()=>startQuiz(weakQuiz(b.dataset.pgw),'repaso:'+b.dataset.pgw));
+  document.querySelectorAll('[data-pgs]').forEach(b=>b.onclick=()=>startQuiz(buildMission(S.perMission,b.dataset.pgs),'asig:'+b.dataset.pgs))}
+
+/* ---------- Celebración al dominar un concepto ---------- */
+let MASTERED_NEW=[];
+function initMastered(){if(!Array.isArray(S.mastered)){S.mastered=ALL.filter(k=>isDom(st(k.id))).map(k=>k.id);Store.saveState(S)}}
+function checkMastered(id,x){if(!Array.isArray(S.mastered))S.mastered=[];if(isDom(x)&&!S.mastered.includes(id)){S.mastered.push(id);MASTERED_NEW.push(id)}}
+function showMastery(){if(!MASTERED_NEW.length)return;const ids=MASTERED_NEW.splice(0);const bonus=25*ids.length;S.gems+=bonus;Store.saveState(S);
+  const names=ids.map(id=>SKM[id]?SKM[id].name:id);const sb=ids.map(id=>SKM[id]&&subj(SKM[id].subject)).filter(Boolean)[0];
+  const m=document.createElement('div');m.className='modal';m.style.zIndex=60;
+  m.innerHTML=`<canvas id="cft" style="position:fixed;inset:0;width:100%;height:100%;pointer-events:none"></canvas>
+  <div class="card" style="text-align:center;max-width:420px;position:relative;animation:pop .5s cubic-bezier(.2,1.6,.4,1)">
+    <div style="font-size:72px;line-height:1;animation:wob 1.2s ease-in-out infinite">🏆</div>
+    <h3 style="font-family:'Baloo 2';font-size:28px;margin:8px 0 2px">¡Lo dominas${S.name?', '+esc(S.name):''}!</h3>
+    <p class="muted" style="font-weight:700;margin:0 0 10px">${ids.length>1?'Has dominado estos conceptos':'Has dominado este concepto'}${sb?' de '+esc(sb.name):''}:</p>
+    ${names.map(n=>`<div style="background:#fff4d6;border-radius:14px;padding:10px 12px;margin:6px 0;font-weight:800;font-size:17px">⭐ ${esc(n)}</div>`).join('')}
+    <div style="margin:12px 0;font-weight:800;color:#5b3fd6">+${bonus} 💎 de premio</div>
+    <button class="btn green" style="width:100%" id="cftok">¡A por más!</button></div>
+  <style>@keyframes pop{from{transform:scale(.4);opacity:0}to{transform:scale(1);opacity:1}}@keyframes wob{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(8deg) scale(1.08)}}</style>`;
+  document.body.appendChild(m);beep('win');setTimeout(()=>beep('win'),450);
+  const cv=m.querySelector('#cft'),cx=cv.getContext('2d');let W,H;const fit=()=>{W=cv.width=innerWidth;H=cv.height=innerHeight};fit();
+  const C=['#ff4d6d','#ffd23f','#3ddc97','#4cc9f0','#9b5de5','#ff8c42'];
+  const P=Array.from({length:160},()=>({x:W/2+(Math.random()-0.5)*80,y:H*0.35,vx:(Math.random()-0.5)*14,vy:-Math.random()*14-4,r:Math.random()*6+4,c:C[Math.random()*C.length|0],a:Math.random()*6,va:(Math.random()-0.5)*0.4}));
+  let t=0,run=true;(function f(){if(!run)return;cx.clearRect(0,0,W,H);for(const p of P){p.vy+=0.32;p.vx*=0.99;p.x+=p.vx;p.y+=p.vy;p.a+=p.va;cx.save();cx.translate(p.x,p.y);cx.rotate(p.a);cx.fillStyle=p.c;cx.fillRect(-p.r/2,-p.r/4,p.r,p.r/2);cx.restore()}
+    if(++t===70)P.forEach(p=>{p.x=Math.random()*W;p.y=-20-Math.random()*200;p.vx=(Math.random()-0.5)*3;p.vy=Math.random()*2})
+    if(t<260)requestAnimationFrame(f);else cx.clearRect(0,0,W,H)})();
+  m.querySelector('#cftok').onclick=()=>{run=false;m.remove();const g=document.querySelector('.stats3');if(g&&!document.querySelector('.card.result .mastrow'))g.insertAdjacentHTML('afterend',`<div class="reward mastrow">🏆 ¡Concepto dominado! <span class="gemtag" style="margin-left:auto">💎${bonus}</span></div>`)}}
 
 start();
