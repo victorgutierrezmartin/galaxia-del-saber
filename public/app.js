@@ -243,7 +243,7 @@ const INTERVAL=[0,1,2,4,7,14];
 function isDue(s){return Date.now()-s.last>=INTERVAL[Math.min(s.box,5)]*DAY*0.9}
 function rank(xp){let r=RANKS[0],i=0;RANKS.forEach((x,k)=>{if(xp>=x[0]){r=x;i=k}});const next=RANKS[i+1];return {name:r[1],i,from:r[0],to:next?next[0]:r[0]+2000}}
 function record(q,ok){
-  const s=Object.assign({},st(q.skill));s.n++;if(ok)s.ok++;s.hist=(s.hist+(ok?'1':'0')).slice(-20);s.box=ok?Math.min(5,s.box+1):Math.max(0,s.box-2);s.last=Date.now();S.skills[q.skill]=s;checkMastered(q.skill,s);
+  const s=Object.assign({},st(q.skill));s.n++;if(ok)s.ok++;s.hist=(s.hist+(ok?'1':'0')).slice(-20);s.box=ok?Math.min(5,s.box+1):Math.max(0,s.box-2);s.last=Date.now();S.skills[q.skill]=s;checkMastered(q.skill,s);srsUpdate(q.skill,ok);petFeed(ok);
   if(q.qid){const r=S.qs[q.qid]||[0,0,0,0];S.qs[q.qid]=[r[0]+1,r[1]+(ok?1:0),dayNum(),ok?1:0]}
 }
 const boostOn=()=>S.boost&&S.boost>Date.now();
@@ -285,7 +285,7 @@ function makeAny(id,used){const sk=SKM[id];if(sk&&sk.bank)return bankQ(sk,used);
 const focusOf=gid=>(S.focus&&S.focus[gid])||'on';
 function weighted(ids){const w=ids.map(id=>1.15-mastery(st(id)));const t=w.reduce((a,b)=>a+b,0);let r=Math.random()*t;for(let i=0;i<ids.length;i++){r-=w[i];if(r<=0)return ids[i]}return ids[0]}
 function spread(a){a=shuffle(a);for(let k=0;k<20;k++){let ok=true;for(let i=1;i<a.length;i++){if(a[i]===a[i-1]){const j=(i+1+R(0,a.length-2))%a.length;[a[i],a[j]]=[a[j],a[i]];ok=false}}if(ok)break}return a}
-function buildMission(n,subject){
+function buildMissionNoSrs(n,subject){
   const ex=nextExam(subject);if(!ex||n<4)return buildMissionBase(n,subject);
   const near=pendingExams().filter(e=>daysTo(e)<=daysTo(ex)+2);const ids=[...new Set(near.flatMap(e=>examSkills(e,subject)))].filter(id=>focusOf(SKM[id].group)!=='off');if(!ids.length)return buildMissionBase(n,subject);
   const k=Math.round(n*(daysTo(ex)<=3?0.6:0.4));const cap=Math.max(2,Math.ceil(k/ids.length));const out=[],cnt={};let g=0;while(out.length<k&&g++<300){const id=weighted(ids);if((cnt[id]||0)<cap){out.push(id);cnt[id]=(cnt[id]||0)+1}}
@@ -393,7 +393,7 @@ function home(){
     <div class="row" style="margin-top:6px;flex-wrap:wrap;gap:8px"><span class="pill">🏅 ${r.name}</span><span class="pill">🔥 ${S.streak.n}</span><span class="pill">💎 ${S.gems}</span>${S.freezes?`<span class="pill">🧊 ${S.freezes}</span>`:''}${boostOn()?`<span class="boost">⚡ Doble XP</span>`:''}</div>
     <div class="lvlbar"><i style="width:${pct}%"></i></div><div style="font-size:12px;font-weight:800;opacity:.75;margin-top:4px">${S.xp} XP · ${r.to-S.xp} para el siguiente rango</div></div></div>
   <div class="goal">${ring(gp)}<div style="flex:1"><h3>${gp>=1?'¡Meta diaria cumplida!':'Meta diaria'}</h3><div style="font-weight:800;opacity:.85;font-size:14px">${S.day.xp} / ${S.goal} XP hoy · ${S.day.missions} ${S.day.missions===1?'misión':'misiones'}</div><div class="week">${week}</div></div></div>
-  ${newsCard()}${tipCard()}${progressCard()}${homeExamCard()}
+  ${newsCard()}${srsCard()}${tipCard()}${petCard()}${progressCard()}${homeExamCard()}
   <div class="mission">
     <h2>${S.day.missions?'¡Otra misión!':'Nueva misión'}</h2>
     <div class="msel">${[{id:'mix',name:'🎲 Variado'}].concat(SUBJECTS).map(s=>`<button data-ms="${s.id}" class="${(S.msub||'mix')===s.id?'on':''}">${esc(s.name)}</button>`).join('')}</div>
@@ -416,7 +416,7 @@ function home(){
   if(S.msub&&S.msub!=='mix'&&!subj(S.msub))S.msub='mix';
   document.getElementById('go').onclick=()=>startQuiz(buildMission(S.perMission,S.msub&&S.msub!=='mix'?S.msub:null),'mision');
   document.getElementById('sb').onclick=subjects;document.getElementById('sh').onclick=shop;document.getElementById('avb').onclick=shop;document.getElementById('lg').onclick=achievements;document.getElementById('al').onclick=album;document.getElementById('pa').onclick=pinGate;{const dl=document.getElementById('dl');if(dl)dl.onclick=prepareOffline;const sw=document.getElementById('sw');if(sw)sw.onclick=pickStudent;const lo=document.getElementById('lo');if(lo)lo.onclick=logout;}
-  const ch=document.getElementById('chest');if(ch)ch.onclick=openChest;bindExamBtns();bindNews();bindTip();bindProgress();
+  const ch=document.getElementById('chest');if(ch)ch.onclick=openChest;bindExamBtns();bindNews();bindTip();bindProgress();bindPet();{const sg=document.getElementById('srsgo');if(sg)sg.onclick=()=>{const d=srsDue(null);startQuiz(Array.from({length:Math.max(6,Math.min(8,d.length*2))},(_,i)=>d[i%d.length]),'repaso:all')}}
 }
 function openChest(){
   const g=R(20,45),s=pickSticker();S.gems+=g+(s?0:15);if(s)S.stickers[s]=(S.stickers[s]||0)+1;S.day.chest=true;Store.saveState(S);beep('win');
@@ -523,7 +523,7 @@ function nextQ(){
   document.getElementById('quit').onclick=confirmQuit;
   const rd=document.getElementById('read');if(rd)rd.onclick=()=>TTS.say(readable(q),q.lang||'es');
   const ans=document.getElementById('ans');
-  ({accent:renderAccent,select:renderSelect,clock:renderClock,num:renderNum,text:renderText,match:renderMatch,order:renderOrder,classify:renderClassify,blanks:renderBlanks,dictation:renderDictation,open:renderOpen}[q.kind]||renderMC)(q,ans);addBoard(q,sk);
+  ({accent:renderAccent,select:renderSelect,clock:renderClock,num:renderNum,text:renderText,match:renderMatch,order:renderOrder,classify:renderClassify,blanks:renderBlanks,dictation:renderDictation,open:renderOpen}[q.kind]||renderMC)(q,ans);afterQ(q,sk);
 }
 function readable(q){if(q.say)return q.say;let t=q.plain||'';if(q.kind==='mc'&&!q.cmp)t+='. Opciones: '+q.options.join('; ');return t.replace(/×/g,' por ').replace(/−/g,' menos ').replace(/:/g,' entre ')}
 function chkBtn(dis){return `<button class="btn green" id="chk" style="width:100%;margin-top:14px;${dis?'opacity:.45;pointer-events:none':''}">Comprobar</button>`}
@@ -726,7 +726,7 @@ async function finish(){
     <div>${got.map((s,i)=>`<span class="sticker-new" style="animation-delay:${0.8+i*0.3}s">${stickerArt(s,84)}<small>${stickerName(s)}${isRareStk(s)?' ✦':''}</small></span>`).join(' ')}</div>
     <div style="font-size:13px;font-weight:700;color:var(--muted)">${mins} min · llevas ${S.day.missions} ${S.day.missions===1?'misión':'misiones'} hoy</div>
     <div class="row" style="margin-top:16px;gap:10px"><button class="btn ghost" style="flex:1;background:#efeaff;color:#5b3fd6;box-shadow:0 5px 0 #d8cfff" id="h">A la base</button><button class="btn" style="flex:1" id="a">Otra misión</button></div></div>`;
-  beep('win');setTimeout(showMastery,900);
+  beep('win');petMission();Store.saveState(S);setTimeout(showMastery,900);
   document.getElementById('h').onclick=home;
   document.getElementById('a').onclick=()=>{
     if(mode.startsWith('repaso:'))startQuiz(weakQuiz(mode.slice(7)),mode);
@@ -1338,7 +1338,7 @@ function admTemas(el){const T=ADM.temas,S_=ADM.students,A=ADM.assign;const has=(
     (T.length?`<div style="overflow-x:auto"><table class="ptable"><tr><th>Tema</th><th>Preg.</th>${S_.map(s=>`<th>${esc(s.name)}</th>`).join('')}<th></th></tr>${Object.entries(groups).map(([g,ts])=>`<tr class="grp"><td colspan="${S_.length+3}">${esc(g)}</td></tr>`+ts.map(t=>`<tr><td>${esc(t.titulo)}</td><td>${t.n}</td>${S_.map(s=>`<td><input type="checkbox" class="as" data-s="${s.id}" value="${esc(t.id)}" ${has(s.id,t.id)?'checked':''}></td>`).join('')}<td><button ${admBtn} data-del="${esc(t.id)}">Borrar</button></td></tr>`).join('')).join('')}</table></div>
     <button class="btn sm" id="sa" style="margin-top:10px">Guardar asignaciones</button>`:'<p class="muted">La biblioteca está vacía. Ve a «Importar» y pulsa «Cargar contenido inicial».</p>'));
   const sa=el.querySelector('#sa');if(sa)sa.onclick=()=>run(async()=>{for(const s of S_)await API.admin('setAssign',{studentId:s.id,temas:[...el.querySelectorAll(`.as[data-s="${s.id}"]:checked`)].map(x=>x.value)})},'Asignaciones guardadas','temas');
-  el.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{if(confirmBox('¿Borrar el tema de la biblioteca? Se quita a todas las alumnas.'))run(()=>API.admin('deleteTema',{id:b.dataset.del}),'Tema borrado','temas')})}
+  el.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{if(confirmBox('¿Borrar el tema de la biblioteca? Se quita a todas las alumnas.'))run(()=>API.admin('deleteTema',{id:b.dataset.del}),'Tema borrado','temas')});el.insertAdjacentHTML('afterbegin',photoCard());bindPhoto(el)}
 async function admExams(el,sid){const S_=ADM.students;if(!S_.length){el.innerHTML=card('Exámenes','<p class="muted">Crea primero una alumna.</p>');return}
   sid=sid||'all';let ex=[];try{ex=(await API.admin('getExams',{studentId:sid})).exams}catch(e){}
   ex.sort((a,b)=>(a.fecha||'9999')<(b.fecha||'9999')?-1:1);
@@ -1688,14 +1688,14 @@ async function album(){const cur=curSeason();const order=[cur,...SEASONS.filter(
   const race=FRIENDS.length?`<div class="race"><div class="rtitle">🏁 Carrera de ${cur.name} ${cur.ico}</div>${[{name:S.name||'Tú',n:curMine,me:true},...FRIENDS.map(f=>({name:f.name,n:seasonStickers(cur.id).filter(k=>f.stickers[k]).length}))].sort((a,b)=>b.n-a.n).map((x,j)=>`<div class="rrow ${x.me?'me':''}"><span class="rpos">${j===0&&x.n?'🏆':j+1}</span><b>${esc(x.name)}${x.me?' (tú)':''}</b><div class="rbar"><i style="width:${Math.round(x.n/PER_SEASON*100)}%"></i></div><span class="rn">${x.n}/${PER_SEASON}</span></div>`).join('')}</div>`:'';
   const tabs=FRIENDS.length?`<div class="atabs"><button data-t="mio" class="${ALBTAB==='mio'?'on':''}">Mi álbum</button>${FRIENDS.map(f=>`<button data-t="${f.id}" class="${ALBTAB===String(f.id)?'on':''}">Comparar con ${esc(f.name)}</button>`).join('')}</div>`:'';
   let cmp='';if(fr){const a=mine.filter(k=>!fr.stickers[k]).length,b=Object.keys(fr.stickers).filter(k=>!S.stickers[k]).length,both=mine.filter(k=>fr.stickers[k]).length;
-    cmp=`<div class="cmpbox"><div><b>${a}</b>tienes tú y ${esc(fr.name)} no</div><div><b>${both}</b>tenéis las dos</div><div><b>${b}</b>tiene ${esc(fr.name)} y tú no</div></div>`}
+    cmp=`<div class="cmpbox"><div><b>${a}</b>tienes tú y ${esc(fr.name)} no</div><div><b>${both}</b>tenéis las dos</div><div><b>${b}</b>tiene ${esc(fr.name)} y tú no</div></div><button class="btn sm" id="trd" style="width:100%;margin-top:10px;background:#ff7a59;box-shadow:0 4px 0 #d9573a">🔄 Proponer un cambio a ${esc(fr.name)}</button>`}
   $app.innerHTML=header('Mi álbum')+`<p style="font-weight:700;opacity:.85;margin:0">Mini bebés: ${mine.length} de ${STICKERS.length}. Cada misión te regala uno nuevo (nunca repetido), las perfectas dos y los cofres otro. Cada temporada llegan ${PER_SEASON} bebés con sus accesorios; los dorados ✦ son muy difíciles.</p>`+race+tabs+cmp+
   order.map(se=>{const ks=seasonStickers(se.id);const got=ks.filter(k=>S.stickers[k]).length;const fgot=fr?ks.filter(k=>fr.stickers[k]).length:0;const isCur=se===cur;
     if(!isCur&&!got&&!fgot)return `<div style="margin-top:18px;font-weight:800;opacity:.6">${se.ico} ${se.name} · llegarán en su temporada</div>`;
     return `<div style="margin-top:18px;font-family:'Baloo 2';font-size:20px;font-weight:800">${se.ico} ${se.name} <span style="font-size:14px;opacity:.75">${got}/${ks.length}${fr?' · '+esc(fr.name)+' '+fgot:''}${isCur?' · ¡temporada actual!':''}</span></div>
     <div class="album">${ks.map(k=>stkCell(k,true,fr?fr.stickers:undefined)).join('')}</div>`}).join('');
   document.getElementById('back').onclick=home;
-  $app.querySelectorAll('.atabs button').forEach(b=>b.onclick=()=>{ALBTAB=b.dataset.t;album()});
+  $app.querySelectorAll('.atabs button').forEach(b=>b.onclick=()=>{ALBTAB=b.dataset.t;album()});{const tb=document.getElementById('trd');if(tb)tb.onclick=()=>tradePropose(fr)}
   $app.querySelectorAll('.stk:not(.miss)').forEach(c=>c.onclick=()=>{const sv=c.querySelector('svg');if(!sv)return;const m=document.createElement('div');m.className='modal';m.innerHTML=`<div class="card" style="text-align:center"><div style="display:flex;justify-content:center">${sv.outerHTML.replace(/width="62" height="62"/,'width="230" height="230"')}</div><h3 style="font-family:'Baloo 2';font-size:26px;margin:4px 0">${c.querySelector('.mn').textContent}</h3><button class="btn" style="width:100%" id="zok">Cerrar</button></div>`;document.body.appendChild(m);m.querySelector('#zok').onclick=()=>m.remove()})}
 
 /* ===================== pizarra para hacer las cuentas ===================== */
@@ -1805,7 +1805,7 @@ const EMOS=['👋','😂','😍','🥳','🔥','⭐','💪','😜','🎄','🦄'
 function liveStart(){if(LIVE.on||window.OFFLINE||!API.me||API.me.user.role!=='student')return;LIVE.on=true;livePing(true)}
 async function livePing(first){clearTimeout(LIVE.t);
   try{const r=await API.send('/api/live','POST',{action:'ping',student:API.sid,since:first?1e12:LIVE.since});
-    if(first)LIVE.since=r.last;LIVE.friends=r.friends||[];for(const m of r.msgs||[]){LIVE.since=Math.max(LIVE.since,m.id);liveMsg(m)}liveBar()}catch(e){}
+    if(first)LIVE.since=r.last;LIVE.friends=r.friends||[];for(const m of r.msgs||[]){LIVE.since=Math.max(LIVE.since,m.id);liveMsg(m)}liveBar();try{tradeHandle(r.trades)}catch(e){console.error(e)}}catch(e){}
   LIVE.t=setTimeout(livePing,LIVE.duel||LIVE.pending?1200:document.hidden?15000:4000)}
 document.addEventListener('visibilitychange',()=>{if(LIVE.on&&!document.hidden)livePing()});
 const fname=id=>{const f=LIVE.friends.find(x=>x.id===id);return f?f.name:'Tu amiga'};
@@ -1888,5 +1888,107 @@ function duelEnd(){const D=LIVE.duel;if(!D||D.ended)return;D.ended=true;const a=
 body.shake{animation:shk .12s linear 7}@keyframes shk{0%{transform:translate(0,0)}25%{transform:translate(-8px,3px)}50%{transform:translate(7px,-3px)}75%{transform:translate(-5px,-2px)}100%{transform:translate(0,0)}}
 .lanes{display:flex;flex-direction:column;gap:6px;margin:8px 0}.lane{display:flex;align-items:center;gap:8px;background:#ffffff1c;border-radius:14px;padding:6px 10px;color:#fff}.lane.me{background:#ffffff30}.card .lane{background:#f3f1ff;color:var(--ink)}
 .lane b{width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ldots{flex:1;display:flex;gap:4px}.ldots i{flex:1;height:10px;border-radius:5px;background:#ffffff40}.card .ldots i{background:#e4e0fa}.ldots i.ok{background:#3ddc97!important}.ldots i.ko{background:#ff5d6d!important}.lsc{font-family:'Baloo 2';font-weight:800;font-size:20px}`;document.head.appendChild(st)})();
+
+/* ===================== repaso espaciado (2, 4 y 7 días) ===================== */
+const SRS_GAP=[2,4,7];
+function srsUpdate(id,ok){if(!id)return;S.srs=S.srs||{};const d=dayNum(),x=S.srs[id];
+  if(!ok){S.srs[id]={due:d+SRS_GAP[0],step:0};return}
+  if(x&&d>=x.due){x.step++;if(x.step>=SRS_GAP.length)delete S.srs[id];else x.due=d+SRS_GAP[x.step]}}
+function srsDue(subject){const d=dayNum();return Object.entries(S.srs||{}).filter(([id,x])=>x.due<=d&&SKM[id]&&(!subject||SKM[id].subject===subject)).map(([id])=>id)}
+function buildMission(n,subject){const base=buildMissionNoSrs(n,subject);const due=srsDue(subject).sort(()=>Math.random()-0.5).slice(0,Math.min(3,Math.ceil(n/3)));
+  if(!due.length)return base;return base.slice(0,Math.max(0,base.length-due.length)).concat(due).sort(()=>Math.random()-0.5)}
+function afterQ(q,sk){try{addBoard(q,sk)}catch(e){}const x=S.srs&&sk&&S.srs[sk.id];if(x&&x.due<=dayNum()){const t=document.querySelector('.qtag');if(t)t.insertAdjacentHTML('afterend',' <span class="boost" style="background:#7b5cff">🔁 Repaso</span>')}}
+function srsCard(){const due=srsDue(null);if(!due.length)return '';
+  return `<div class="exhome" style="border-color:#7b5cff;background:#7b5cff22"><div style="font-size:34px">🔁</div><div style="flex:1;font-weight:700;font-size:15px;line-height:1.4">Hoy toca repasar <b>${due.length}</b> ${due.length===1?'cosa que fallaste':'cosas que fallaste'} hace unos días. ¡Así no se te olvidan!</div><button class="btn sm" id="srsgo" style="background:#7b5cff;box-shadow:0 4px 0 #4b2a9a">Repasar</button></div>`}
+
+/* ===================== mi bebé mascota ===================== */
+const PET_ST=[[0,'Recién nacido'],[30,'Bebé'],[80,'Gateando'],[160,'Primeros pasos'],[300,'Explorador'],[500,'Súper bebé']];
+function petTick(){const p=S.pet;if(!p)return null;const h=(Date.now()-(p.last||Date.now()))/3600000;if(h>0.25){p.food=Math.max(0,(p.food??80)-h*1.2);p.last=Date.now()}return p}
+function petStage(p){let i=0;PET_ST.forEach(([v],j)=>{if((p.love||0)>=v)i=j});return i}
+function petFeed(ok){const p=S.pet;if(!p||!ok)return;petTick();p.food=Math.min(100,(p.food||0)+2);p.love=(p.love||0)+1}
+function petMission(){const p=S.pet;if(!p)return;petTick();p.food=Math.min(100,(p.food||0)+8);p.love=(p.love||0)+3}
+function petCard(){const p=petTick();
+  if(!p)return `<div class="card petc"><div style="font-size:44px">🍼</div><div style="flex:1"><b style="font-family:'Baloo 2';font-size:20px">¡Adopta un mini bebé!</b><div class="muted" style="font-weight:700;font-size:14px">Elige uno de tu álbum. Crece y está feliz cuando practicas.</div></div><button class="btn sm green" id="petad">Adoptar</button></div>`;
+  const st=petStage(p),f=Math.round(p.food),mood=f>=70?['💖','¡Qué feliz estoy! Vamos a aprender juntas.']:f>=30?['🙂','¿Hacemos una misión? ¡Me encanta aprender contigo!']:['😢','¡Tengo hambre! Haz una misión para darme de comer 🍼'];
+  const nx=PET_ST[st+1];const sz=86+st*9;
+  return `<div class="card petc"><div class="petbox" id="petbox"><span class="petbub">${mood[0]}</span>${baby(p.k,sz)}</div><div style="flex:1;min-width:0">
+   <div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><b style="font-family:'Baloo 2';font-size:22px">${esc(p.name)}</b><span style="font-size:12px;font-weight:800;color:#8a6400">⭐ ${PET_ST[st][1]}</span></div>
+   <div class="petsay">${mood[1]}</div>
+   <div style="font-size:12px;font-weight:800;margin-top:6px;color:var(--muted)">🍼 Comida</div><div class="petbar"><i style="width:${f}%;background:${f>=70?'#3ddc97':f>=30?'#ffc23d':'#ff5d6d'}"></i></div>
+   ${nx?`<div style="font-size:12px;font-weight:800;margin-top:4px;color:var(--muted)">💗 Crece: ${p.love||0}/${nx[0]} para «${nx[1]}»</div><div class="petbar"><i style="width:${Math.min(100,(p.love||0)/nx[0]*100)}%;background:#ff7ab6"></i></div>`:''}
+   <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap"><button class="btn sm" id="petbib" style="background:#ff7ab6;box-shadow:0 4px 0 #d94f8f">🍼 Biberón · 10💎</button><button class="btn sm ghost" style="background:#efeaff;color:#5b3fd6;box-shadow:0 4px 0 #d8cfff" id="petch">Cambiar</button></div></div></div>`}
+function bindPet(){const ad=document.getElementById('petad'),ch=document.getElementById('petch');if(ad)ad.onclick=petPick;if(ch)ch.onclick=petPick;
+  const bb=document.getElementById('petbib');if(bb)bb.onclick=()=>{if(S.gems<10)return toast('Te faltan gemas. ¡Haz una misión!');petTick();if(S.pet.food>=98)return toast(S.pet.name+' ya está lleno');S.gems-=10;S.pet.food=Math.min(100,S.pet.food+35);S.pet.love=(S.pet.love||0)+2;Store.saveState(S);beep(true);home()};
+  const bx=document.getElementById('petbox');if(bx)bx.onclick=()=>{bx.classList.remove('jump');void bx.offsetWidth;bx.classList.add('jump');for(let i=0;i<5;i++){const h=document.createElement('span');h.className='heart';h.textContent=['💖','💗','✨','💕'][i%4];h.style.left=(20+Math.random()*60)+'%';h.style.animationDelay=(i*0.08)+'s';bx.appendChild(h);setTimeout(()=>h.remove(),1300)}beep(true)}}
+function petPick(){const mine=Object.keys(S.stickers).filter(k=>parseStk(k));if(!mine.length)return toast('Primero consigue algún bebé haciendo misiones');
+  const m=document.createElement('div');m.className='modal';m.innerHTML=`<div class="card" style="max-width:460px;text-align:center"><h3 style="font-family:'Baloo 2';font-size:24px;margin:0 0 6px">Elige tu bebé</h3><div class="pickg">${mine.map(k=>`<button data-k="${k}">${baby(k,58)}</button>`).join('')}</div>
+   <input id="petn" placeholder="Ponle nombre" maxlength="14" style="width:100%;margin-top:10px;padding:12px;border-radius:14px;border:2px solid #e4e0fa;font:700 16px inherit;font-family:inherit">
+   <div class="row" style="gap:8px;margin-top:10px"><button class="btn ghost" style="flex:1;background:#efeaff;color:#5b3fd6;box-shadow:0 5px 0 #d8cfff" id="pex">Cancelar</button><button class="btn green" style="flex:1" id="pok">¡Adoptar!</button></div></div>`;
+  document.body.appendChild(m);let sel=S.pet?S.pet.k:mine[0];const mark=()=>m.querySelectorAll('[data-k]').forEach(b=>b.classList.toggle('on',b.dataset.k===sel));mark();
+  const ni=m.querySelector('#petn');ni.value=S.pet?S.pet.name:stickerName(sel);
+  m.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{sel=b.dataset.k;if(!S.pet||ni.value===stickerName(S.pet.k))ni.value=stickerName(sel);mark()});
+  m.querySelector('#pex').onclick=()=>m.remove();
+  m.querySelector('#pok').onclick=()=>{const keep=S.pet?{food:S.pet.food,love:S.pet.love}:{food:80,love:0};S.pet=Object.assign({k:sel,name:(ni.value||stickerName(sel)).trim().slice(0,14),last:Date.now(),born:Date.now()},keep);Store.saveState(S);m.remove();beep('win');try{burst()}catch(e){}home()}}
+
+/* ===================== intercambio de bebés ===================== */
+const TRADE_SEEN=new Set();
+async function tradeAct(body){return API.send('/api/live','POST',Object.assign({student:API.sid},body))}
+function tradeHandle(list){for(const t of list||[]){
+  if(t.to_sid===API.sid&&t.status==='pending'&&!TRADE_SEEN.has(t.id)){TRADE_SEEN.add(t.id);tradeOffer(t)}
+  else if(t.from_sid===API.sid&&t.status!=='pending'&&!t.applied_from&&!TRADE_SEEN.has('a'+t.id)){TRADE_SEEN.add('a'+t.id);const who=fname(t.to_sid);
+    if(t.status==='accepted'){delete S.stickers[t.give];S.stickers[t.want]=1;Store.saveState(S);FRIENDS=null;toast('🔄 ¡'+who+' aceptó el cambio! Ya tienes a '+stickerName(t.want));try{burst()}catch(e){}if(document.querySelector('.album'))album()}
+    else toast(who+' no quiso el cambio de '+stickerName(t.give));
+    tradeAct({action:'tradeApplied',id:t.id})}}}
+function tradeOffer(t){const who=fname(t.from_sid);const m=document.createElement('div');m.className='modal';m.style.zIndex=85;
+  m.innerHTML=`<div class="card" style="text-align:center;max-width:430px"><div style="font-size:15px;font-weight:800;color:#ff7a59">🔄 PROPUESTA DE CAMBIO</div><h3 style="font-family:'Baloo 2';font-size:24px;margin:4px 0">${esc(who)} quiere cambiarte un bebé</h3>
+   <div class="tradeb"><div>${baby(t.give,92)}<b>Te da</b><span>${stickerName(t.give)}</span></div><div style="font-size:30px">⇄</div><div>${baby(t.want,92)}<b>Le das</b><span>${stickerName(t.want)}</span></div></div>
+   <div class="row" style="gap:10px;margin-top:12px"><button class="btn ghost" style="flex:1;background:#efeaff;color:#5b3fd6;box-shadow:0 5px 0 #d8cfff" id="tno">No, gracias</button><button class="btn green" style="flex:1" id="tsi">¡Trato hecho!</button></div></div>`;
+  document.body.appendChild(m);beep(true);
+  m.querySelector('#tno').onclick=()=>{m.remove();tradeAct({action:'tradeAnswer',id:t.id,accept:false})};
+  m.querySelector('#tsi').onclick=async()=>{try{const r=await tradeAct({action:'tradeAnswer',id:t.id,accept:true});if(r.status==='accepted'){delete S.stickers[t.want];S.stickers[t.give]=1;Store.saveState(S);FRIENDS=null;m.remove();toast('🔄 ¡Cambio hecho! Ya tienes a '+stickerName(t.give));try{burst()}catch(e){}if(document.querySelector('.album'))album()}}catch(e){m.remove();toast(e.message)}}}
+function tradePropose(fr){const give=Object.keys(S.stickers).filter(k=>parseStk(k)&&!fr.stickers[k]),want=Object.keys(fr.stickers).filter(k=>!S.stickers[k]);
+  if(!give.length||!want.length)return toast(!want.length?fr.name+' no tiene ningún bebé que te falte':'No tienes ningún bebé que le falte a '+fr.name);
+  const m=document.createElement('div');m.className='modal';let g=null,w=null;
+  m.innerHTML=`<div class="card" style="max-width:480px;text-align:center"><h3 style="font-family:'Baloo 2';font-size:24px;margin:0">🔄 Proponer cambio a ${esc(fr.name)}</h3><p class="muted" style="font-weight:700;margin:4px 0 8px">Elige uno tuyo que ella no tenga y uno suyo que te falte. Los dorados ✦ solo se cambian por dorados.</p>
+   <div style="text-align:left;font-weight:800">Le doy:</div><div class="pickg" id="tg">${give.map(k=>`<button data-k="${k}" class="${isRareStk(k)?'r':''}">${baby(k,52)}</button>`).join('')}</div>
+   <div style="text-align:left;font-weight:800;margin-top:8px">Quiero:</div><div class="pickg" id="tw">${want.map(k=>`<button data-k="${k}" class="${isRareStk(k)?'r':''}">${baby(k,52)}</button>`).join('')}</div>
+   <div class="row" style="gap:8px;margin-top:12px"><button class="btn ghost" style="flex:1;background:#efeaff;color:#5b3fd6;box-shadow:0 5px 0 #d8cfff" id="tx">Cancelar</button><button class="btn green" style="flex:1" id="tok">Enviar propuesta</button></div></div>`;
+  document.body.appendChild(m);
+  m.querySelectorAll('#tg [data-k]').forEach(b=>b.onclick=()=>{g=b.dataset.k;m.querySelectorAll('#tg button').forEach(x=>x.classList.toggle('on',x===b))});
+  m.querySelectorAll('#tw [data-k]').forEach(b=>b.onclick=()=>{w=b.dataset.k;m.querySelectorAll('#tw button').forEach(x=>x.classList.toggle('on',x===b))});
+  m.querySelector('#tx').onclick=()=>m.remove();
+  m.querySelector('#tok').onclick=async()=>{if(!g||!w)return toast('Elige los dos bebés');if(isRareStk(g)!==isRareStk(w))return toast('Los dorados solo se cambian por dorados');
+    try{await Store.q;await tradeAct({action:'tradePropose',to:fr.id,give:g,want:w});m.remove();toast('Propuesta enviada a '+fr.name+'. Te avisaremos cuando conteste.')}catch(e){toast(e.message)}}}
+
+/* ===================== crear tema desde fotos (admin) ===================== */
+function photoCard(){const asigs=[...new Set(['Ciencias Sociales','Science','Inglés','Religión','Matemáticas','Lengua',...ADM.temas.map(t=>t.asignatura)])];
+  return card('📷 Crear tema desde fotos',`<p class="muted" style="font-size:13px;margin:0 0 8px">Haz fotos de la ficha o de las páginas del libro (hasta 4). La IA saca las preguntas solo de lo que sale en las fotos; tú las revisas antes de guardarlas.</p>
+   <div style="display:grid;gap:8px"><select id="ph_as" style="padding:10px;border-radius:12px;border:2px solid #e4e0fa;font:700 15px inherit;font-family:inherit">${asigs.map(a=>`<option>${esc(a)}</option>`).join('')}</select>
+   <input id="ph_ti" placeholder="Título (opcional), p. ej. «Unit 3 · Animals»" style="padding:10px;border-radius:12px;border:2px solid #e4e0fa;font:600 15px inherit;font-family:inherit">
+   <input id="ph_f" type="file" accept="image/*" multiple style="font-weight:700"><div id="ph_prev" style="display:flex;gap:6px;flex-wrap:wrap"></div>
+   <button class="btn sm green" id="ph_go">✨ Crear preguntas con IA</button><div id="ph_out"></div></div>`)}
+async function shrink(file){const img=await new Promise((ok,ko)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=ko;i.src=URL.createObjectURL(file)});const mx=1600,sc=Math.min(1,mx/Math.max(img.width,img.height));
+  const c=document.createElement('canvas');c.width=Math.round(img.width*sc);c.height=Math.round(img.height*sc);c.getContext('2d').drawImage(img,0,0,c.width,c.height);return c.toDataURL('image/jpeg',0.82)}
+function bindPhoto(el){const f=el.querySelector('#ph_f');if(!f)return;let imgs=[];
+  f.onchange=async()=>{imgs=[];const pv=el.querySelector('#ph_prev');pv.innerHTML='';for(const x of [...f.files].slice(0,4)){const d=await shrink(x);imgs.push(d);pv.insertAdjacentHTML('beforeend',`<img src="${d}" style="height:70px;border-radius:8px">`)}};
+  el.querySelector('#ph_go').onclick=async()=>{if(!imgs.length)return toast('Elige al menos una foto');const out=el.querySelector('#ph_out'),bt=el.querySelector('#ph_go');bt.disabled=true;bt.textContent='Leyendo las fotos… (hasta 1 minuto)';out.innerHTML='';
+    try{const r=await API.admin('temaFromPhoto',{images:imgs,asignatura:el.querySelector('#ph_as').value,titulo:el.querySelector('#ph_ti').value});const t=r.tema;
+      const show=q=>q.tipo==='mc'?`${q.p} → <b>${esc(q.r)}</b> <span class="muted">(${(q.o||[]).map(esc).join(' / ')})</span>`:q.tipo==='vf'?`${q.p} → <b>${q.r==='V'?'Verdadero':'Falso'}</b>`:q.tipo==='relacionar'?`${q.p} ${(q.pares||[]).map(p=>esc(p[0])+' ↔ '+esc(p[1])).join(' · ')}`:q.tipo==='ordenar'?`${q.p} ${(q.items||[]).map(esc).join(' → ')}`:q.tipo==='clasificar'?`${q.p} ${Object.entries(q.grupos||{}).map(([g,v])=>'<b>'+esc(g)+'</b>: '+v.map(esc).join(', ')).join(' · ')}`:q.tipo==='huecos'?esc(q.texto||''):`${q.p||''} → <b>${esc(q.r)}</b>`;
+      out.innerHTML=`<div style="margin-top:8px;padding:10px;border-radius:14px;background:#f3f1ff"><b>${esc(t.titulo)}</b> · ${t.preguntas.length} preguntas<div style="font-size:13px;margin:6px 0">${t.resumen}</div>
+        ${t.preguntas.map((q,i)=>`<label style="display:flex;gap:8px;align-items:flex-start;font-size:13px;padding:6px 0;border-top:1px solid #e4e0fa"><input type="checkbox" class="phq" value="${i}" checked style="margin-top:3px"><span><span class="muted">${q.tipo}</span> · ${show(q)}</span></label>`).join('')}
+        <div class="row" style="gap:8px;margin-top:8px"><button class="btn sm green" id="ph_save" style="flex:1">Guardar y asignar a todas</button><button ${admBtn} id="ph_no">Descartar</button></div></div>`;
+      out.querySelector('#ph_no').onclick=()=>out.innerHTML='';
+      out.querySelector('#ph_save').onclick=()=>{const keep=[...out.querySelectorAll('.phq:checked')].map(x=>t.preguntas[+x.value]);if(!keep.length)return toast('No has dejado ninguna pregunta');t.preguntas=keep;
+        run(()=>API.admin('importTemas',{temas:[t],assignTo:ADM.students.map(s=>s.id)}),'Tema guardado: les saldrá como novedad','temas')}}
+    catch(e){out.innerHTML=`<p style="color:#b03434;font-weight:700">${esc(e.message)}</p>`}bt.disabled=false;bt.textContent='✨ Crear preguntas con IA'}}
+
+(function(){const st=document.createElement('style');st.textContent=`.petc{display:flex;align-items:center;gap:12px;margin-top:14px;padding:16px}
+.petbox{position:relative;cursor:pointer;flex:none;animation:petb 2.4s ease-in-out infinite}.petbox.jump{animation:petj .5s}.petbub{position:absolute;right:-4px;top:-2px;font-size:22px;z-index:2}
+@keyframes petb{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}@keyframes petj{0%{transform:scale(1)}40%{transform:scale(1.15) translateY(-10px)}100%{transform:scale(1)}}
+.petbox .heart{position:absolute;bottom:40%;font-size:20px;animation:hrt 1.3s ease-out forwards;pointer-events:none}@keyframes hrt{from{transform:translateY(0);opacity:1}to{transform:translateY(-70px);opacity:0}}
+.petsay{background:#f3f1ff;border-radius:12px;padding:6px 10px;font-weight:700;font-size:13px;margin-top:4px;position:relative}
+.petbar{height:9px;border-radius:6px;background:#eee;overflow:hidden;margin-top:2px}.petbar i{display:block;height:100%;border-radius:6px}
+.pickg{display:grid;grid-template-columns:repeat(auto-fill,minmax(60px,1fr));gap:6px;max-height:190px;overflow:auto;padding:2px}.pickg button{border:3px solid transparent;border-radius:14px;background:#f3f1ff;padding:2px;cursor:pointer}.pickg button.on{border-color:#3ddc97;background:#e3f8ef}.pickg button.r{background:#fff4d6}
+.tradeb{display:flex;align-items:center;justify-content:center;gap:10px}.tradeb>div{display:flex;flex-direction:column;align-items:center;font-size:13px}.tradeb b{color:var(--muted)}`;document.head.appendChild(st)})();
 
 start();

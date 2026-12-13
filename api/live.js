@@ -8,6 +8,7 @@ async function schema() {
   await sql`create table if not exists presence(student_id int primary key, ts bigint not null)`;
   await sql`create table if not exists live_msgs(id serial primary key, from_sid int not null, to_sid int not null, kind text not null, data jsonb, ts bigint not null)`;
   await sql`create index if not exists live_msgs_to on live_msgs(to_sid, id)`;
+  await sql`create table if not exists trades(id serial primary key, from_sid int not null, to_sid int not null, give text not null, want text not null, status text not null default 'pending', applied_from boolean not null default false, applied_to boolean not null default false, ts bigint not null)`;
   ready = true;
 }
 const KINDS = ['emoji', 'buzz', 'invite', 'accept', 'decline', 'ans', 'quit'];
@@ -29,7 +30,8 @@ export default wrap(async (req, res) => {
     const msgs = u.role === 'student' ? await sql`select id, from_sid, kind, data, ts from live_msgs where to_sid = ${sid} and id > ${since} and ts > ${now - 120000} order by id limit 50` : [];
     const [{ last }] = await sql`select coalesce(max(id), 0)::int as last from live_msgs`;
     if (Math.random() < 0.02) await sql`delete from live_msgs where ts < ${now - 86400000}`;
-    return res.json({ now, friends: others.map(o => ({ id: o.id, name: o.name, online: !!o.ts && now - Number(o.ts) < 25000, seen: o.ts ? Number(o.ts) : null })), msgs, last });
+    const trades = await sql`select * from trades where ((to_sid = ${sid} and status = 'pending') or (from_sid = ${sid} and status <> 'pending' and not applied_from) or (from_sid = ${sid} and status = 'pending')) and ts > ${now - 7 * 86400000} order by id`;
+    return res.json({ now, trades, friends: others.map(o => ({ id: o.id, name: o.name, online: !!o.ts && now - Number(o.ts) < 25000, seen: o.ts ? Number(o.ts) : null })), msgs, last });
   }
   if (b.action === 'send') {
     if (u.role !== 'student') throw fail(403, 'Solo las alumnas');
@@ -42,6 +44,40 @@ export default wrap(async (req, res) => {
     const data = JSON.stringify(b.data || {});
     if (data.length > 60000) throw fail(413, 'Demasiado grande');
     await sql`insert into live_msgs(from_sid, to_sid, kind, data, ts) values (${sid}, ${to}, ${kind}, ${data}::jsonb, ${now})`;
+    return res.json({ ok: true });
+  }
+  // Intercambio de mini bebés: uno por uno, se comprueba en el servidor que cada una tenga el suyo
+  const stk = async id => { const [r] = await sql`select state->'stickers' as s from students where id = ${id}`; return (r && r.s) || {}; };
+  const re = /^b\d\d-\w+$/, rare = k => Number(k.slice(1, 3)) >= 52;
+  if (b.action === 'tradePropose') {
+    if (u.role !== 'student') throw fail(403, 'Solo las alumnas');
+    const to = Number(b.to), give = String(b.give || ''), want = String(b.want || '');
+    if (!re.test(give) || !re.test(want) || to === sid) throw fail(400, 'Intercambio no válido');
+    if (rare(give) !== rare(want)) throw fail(400, 'Los dorados solo se cambian por dorados');
+    const [mine, hers] = [await stk(sid), await stk(to)];
+    if (!mine[give] || hers[give]) throw fail(400, 'Ese bebé no lo puedes dar');
+    if (!hers[want] || mine[want]) throw fail(400, 'Ese bebé no lo puedes pedir');
+    const [{ n }] = await sql`select count(*)::int as n from trades where from_sid = ${sid} and status = 'pending'`;
+    if (n >= 3) throw fail(429, 'Ya tienes 3 propuestas esperando respuesta');
+    await sql`insert into trades(from_sid, to_sid, give, want, ts) values (${sid}, ${to}, ${give}, ${want}, ${now})`;
+    return res.json({ ok: true });
+  }
+  if (b.action === 'tradeAnswer') {
+    if (u.role !== 'student') throw fail(403, 'Solo las alumnas');
+    const [t] = await sql`select * from trades where id = ${Number(b.id)} and to_sid = ${sid} and status = 'pending'`;
+    if (!t) throw fail(404, 'Esa propuesta ya no está');
+    if (!b.accept) { await sql`update trades set status = 'declined', applied_to = true where id = ${t.id}`; return res.json({ ok: true, status: 'declined' }); }
+    const [from, me] = [await stk(t.from_sid), await stk(sid)];
+    if (!from[t.give] || me[t.give] || !me[t.want] || from[t.want]) { await sql`update trades set status = 'invalid', applied_to = true where id = ${t.id}`; throw fail(409, 'Ya no se puede: alguna ya no tiene ese bebé o ya tiene el otro'); }
+    await sql`update trades set status = 'accepted', applied_to = true where id = ${t.id}`;
+    return res.json({ ok: true, status: 'accepted', give: t.give, want: t.want });
+  }
+  if (b.action === 'tradeApplied') {
+    await sql`update trades set applied_from = true where id = ${Number(b.id)} and from_sid = ${sid}`;
+    return res.json({ ok: true });
+  }
+  if (b.action === 'tradeCancel') {
+    await sql`update trades set status = 'cancelled', applied_from = true, applied_to = true where id = ${Number(b.id)} and from_sid = ${sid} and status = 'pending'`;
     return res.json({ ok: true });
   }
   throw fail(400, 'Acción no válida');

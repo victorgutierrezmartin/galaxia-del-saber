@@ -105,6 +105,45 @@ export default wrap(async (req, res) => {
     }
     return res.json({ ok: true });
   }
+  if (a === 'temaFromPhoto') {
+    if (!process.env.ANTHROPIC_API_KEY) throw fail(400, 'Falta la clave ANTHROPIC_API_KEY en Vercel');
+    const imgs = (Array.isArray(b.images) ? b.images : []).slice(0, 4).map(d => String(d).replace(/^data:image\/\w+;base64,/, ''));
+    if (!imgs.length) throw fail(400, 'No hay fotos');
+    const asig = String(b.asignatura || '').slice(0, 40) || 'Otra';
+    const titulo = String(b.titulo || '').slice(0, 80);
+    const en = /ingl|science/i.test(asig);
+    const prompt = `Eres maestra de 4.º de Primaria en España. Las fotos son una ficha o páginas del libro de una alumna (asignatura: ${asig}). Crea un tema de repaso para una app con preguntas SOLO sobre lo que aparece en las fotos: no añadas datos, nombres, fechas ni ejercicios que no salgan ahí. Si un dato no se lee bien, no lo uses.
+${en ? 'La asignatura se da en inglés: escribe las preguntas en inglés sencillo (nivel 4.º), con la explicación "x" en español.' : 'Escribe en español.'}
+Haz entre 12 y 25 preguntas variadas, de lo más importante a lo menos. Tipos permitidos y formato EXACTO de cada uno:
+- {"tipo":"mc","p":"pregunta","o":["opción correcta","otra","otra"],"r":"opción correcta","x":"explicación breve"}  (3 o 4 opciones, "r" igual a una de "o")
+- {"tipo":"vf","p":"afirmación","r":"V" o "F","x":"..."}
+- {"tipo":"num","p":"pregunta cuya respuesta es un número","r":123,"x":"..."}
+- {"tipo":"texto","p":"pregunta de respuesta corta (1-3 palabras)","r":"respuesta","x":"..."}
+- {"tipo":"relacionar","p":"Relaciona:","pares":[["a","b"],["c","d"],["e","f"]],"x":""}
+- {"tipo":"huecos","p":"Completa:","texto":"Frase con [palabra] entre corchetes.","banco":["distractor"],"escribir":false,"x":"..."}
+- {"tipo":"ordenar","p":"Ordena:","items":["primero","segundo","tercero"],"x":"..."}  (items en el orden correcto)
+- {"tipo":"clasificar","p":"Clasifica:","grupos":{"Grupo A":["x","y"],"Grupo B":["z","w"]},"x":"..."}
+Puedes usar <b>negrita</b> en "p" y "x". Nada de imágenes.
+Responde SOLO con un objeto JSON: {"titulo":"${titulo ? titulo.replace(/"/g, "'") : 'título corto del tema'}","resumen":"2-4 frases con lo esencial para estudiar, con <b>negritas</b>","preguntas":[...]}`;
+    const send = async (extra) => {
+      const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
+        body: JSON.stringify(Object.assign({ model: process.env.AI_VISION_MODEL || process.env.AI_MODEL || 'claude-haiku-5-5', max_tokens: 8000,
+          messages: [{ role: 'user', content: [...imgs.map(d => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: d } })), { type: 'text', text: prompt }] }] }, extra)) });
+      return { r, j: await r.json() };
+    };
+    let { r, j } = await send({ thinking: { type: 'disabled' } });
+    if (!r.ok && r.status === 400) ({ r, j } = await send({}));
+    if (!r.ok) { console.error(j); throw fail(502, 'La IA no ha podido leer las fotos'); }
+    const text = (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('').replace(/```(json)?/g, '');
+    const m = text.match(/\{[\s\S]*\}/); let t;
+    try { t = JSON.parse(m ? m[0] : text); } catch { throw fail(502, 'La IA no ha devuelto un tema válido. Prueba otra vez o con fotos más nítidas.'); }
+    const OK = ['mc', 'vf', 'num', 'texto', 'relacionar', 'huecos', 'ordenar', 'clasificar'];
+    const qs = (t.preguntas || []).filter(q => q && OK.includes(q.tipo) && (q.p || q.texto)).filter(q => q.tipo !== 'mc' || (Array.isArray(q.o) && q.o.includes(q.r))).map((q, i) => Object.assign({}, q, { id: 'p' + (i + 1) }));
+    if (!qs.length) throw fail(502, 'No he sacado preguntas de las fotos. Prueba con fotos más nítidas.');
+    const [col] = await sql`select data->>'color' as c from temas where data->>'asignatura' = ${asig} limit 1`;
+    const slug = (asig + '-' + (t.titulo || titulo || 'ficha')).toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+    return res.json({ tema: { id: slug + '-' + Date.now().toString(36), asignatura: asig, color: (col && col.c) || '#7b5cff', idioma: en ? 'en' : undefined, curso: '4.º', fuente: 'Foto de ficha', titulo: String(t.titulo || titulo || 'Ficha'), resumen: String(t.resumen || ''), creado: Date.now(), preguntas: qs } });
+  }
   if (a === 'importTemas') {
     let list = Array.isArray(b.temas) ? b.temas : (b.temas && b.temas.temas) || [];
     let n = 0;
