@@ -1287,7 +1287,7 @@ async function bootStudent(id){
   if(!window.OFFLINE)await syncOffline(id);
   if(S.fix!==3){try{const ses=await Store.listSessions();if(ses&&ses.length)rebuildFromSessions(ses);S.fix=3;Store.saveState(S)}catch(e){}}
   streakNote=checkStreak();if(streakNote)Store.saveState(S);
-  initMastered();migrateStickers();applyTheme();home();babyIntro();offlinePrompt();
+  initMastered();migrateStickers();applyTheme();home();babyIntro();offlinePrompt();liveStart();
 }
 async function start(){
   if(window.OFFLINE)return bootOffline(window.OFFLINE_SEED||{});
@@ -1798,5 +1798,95 @@ function babyIntro(){if(S.babyIntro||window.OFFLINE||(API.me&&API.me.user&&API.m
    <style>@keyframes pop{from{transform:scale(.4);opacity:0}to{transform:scale(1);opacity:1}}@keyframes wob{0%,100%{transform:translateY(0) rotate(-4deg)}50%{transform:translateY(-6px) rotate(4deg)}}</style>`;
   document.body.appendChild(m);try{burst()}catch(e){}beep('win');
   m.querySelector('#biok').onclick=()=>m.remove();m.querySelector('#bialb').onclick=()=>{m.remove();album()}}
+
+/* ===================== modo amigas en directo ===================== */
+const LIVE={on:false,since:0,friends:[],duel:null,pending:null,t:null};
+const EMOS=['👋','😂','😍','🥳','🔥','⭐','💪','😜','🎄','🦄','👏','😱'];
+function liveStart(){if(LIVE.on||window.OFFLINE||!API.me||API.me.user.role!=='student')return;LIVE.on=true;livePing(true)}
+async function livePing(first){clearTimeout(LIVE.t);
+  try{const r=await API.send('/api/live','POST',{action:'ping',student:API.sid,since:first?1e12:LIVE.since});
+    if(first)LIVE.since=r.last;LIVE.friends=r.friends||[];for(const m of r.msgs||[]){LIVE.since=Math.max(LIVE.since,m.id);liveMsg(m)}liveBar()}catch(e){}
+  LIVE.t=setTimeout(livePing,LIVE.duel||LIVE.pending?1200:document.hidden?15000:4000)}
+document.addEventListener('visibilitychange',()=>{if(LIVE.on&&!document.hidden)livePing()});
+const fname=id=>{const f=LIVE.friends.find(x=>x.id===id);return f?f.name:'Tu amiga'};
+const liveSend=(to,kind,data)=>API.send('/api/live','POST',{action:'send',student:API.sid,to,kind,data}).catch(e=>toast(e.message));
+function liveBar(){let b=document.getElementById('livebar');if(!b){b=document.createElement('div');b.id='livebar';document.body.appendChild(b)}
+  const hide=(typeof Z!=='undefined'&&Z)||LIVE.duel||!document.getElementById('pa')&&!document.querySelector('.album');b.style.display=hide||!LIVE.friends.length?'none':'';
+  b.innerHTML=LIVE.friends.map(f=>`<button data-f="${f.id}" class="${f.online?'on':''}"><span class="dot"></span>${esc(f.name)}${f.online?' está conectada':' no está'}</button>`).join('');
+  b.querySelectorAll('button').forEach(x=>x.onclick=()=>friendPanel(+x.dataset.f))}
+function friendPanel(fid){const f=LIVE.friends.find(x=>x.id===fid);if(!f)return;const m=document.createElement('div');m.className='modal';
+  m.innerHTML=`<div class="card" style="text-align:center;max-width:430px"><div style="font-size:44px">${f.online?'🟢':'⚪'}</div><h3 style="font-family:'Baloo 2';font-size:26px;margin:2px 0">${esc(f.name)}</h3>
+  ${f.online?`<p class="muted" style="font-weight:700;margin:0 0 10px">¡Está conectada ahora! Mándale algo o rétala.</p>
+   <div class="emog">${EMOS.map(e=>`<button data-e="${e}">${e}</button>`).join('')}</div>
+   <div class="row" style="gap:10px;margin-top:12px"><button class="btn" style="flex:1;background:#ff7a59;box-shadow:0 5px 0 #d9573a" id="fbz">📳 Vibrar</button><button class="btn green" style="flex:1" id="fdl">⚔️ Retar a un duelo</button></div>`
+   :`<p class="muted" style="font-weight:700">Ahora no está conectada${f.seen?' (la última vez '+rel(f.seen)+')':''}. Cuando entre en la app verás el punto verde arriba.</p>`}
+  <button class="btn ghost" style="width:100%;margin-top:10px;background:#efeaff;color:#5b3fd6;box-shadow:0 5px 0 #d8cfff" id="fx">Cerrar</button></div>`;
+  document.body.appendChild(m);m.querySelector('#fx').onclick=()=>m.remove();
+  m.querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>{liveSend(fid,'emoji',{e:b.dataset.e});floatEmo(b.dataset.e,'Para '+f.name);b.classList.add('sent');setTimeout(()=>b.classList.remove('sent'),400)});
+  const bz=m.querySelector('#fbz');if(bz)bz.onclick=()=>{liveSend(fid,'buzz',{});toast('¡Has hecho vibrar a '+f.name+'!');bz.disabled=true;setTimeout(()=>bz.disabled=false,3000)};
+  const dl=m.querySelector('#fdl');if(dl)dl.onclick=()=>{m.remove();duelInvite(fid)}}
+function floatEmo(e,label){const d=document.createElement('div');d.className='femo';d.innerHTML=`<span>${e}</span><small>${esc(label||'')}</small>`;d.style.left=(20+Math.random()*60)+'%';document.body.appendChild(d);setTimeout(()=>d.remove(),2600)}
+function liveMsg(m){const who=fname(m.from_sid),d=m.data||{};
+  if(m.kind==='emoji'){floatEmo(d.e||'👋',who);beep(true)}
+  else if(m.kind==='buzz'){try{navigator.vibrate&&navigator.vibrate([250,120,250,120,350])}catch(e){}document.body.classList.add('shake');setTimeout(()=>document.body.classList.remove('shake'),900);toast('📳 ¡'+who+' te ha hecho vibrar!');beep(true)}
+  else if(m.kind==='invite'){if(Date.now()-m.ts>45000)return;duelOffer(m.from_sid,d)}
+  else if(m.kind==='accept'){if(LIVE.pending&&LIVE.pending.id===d.id){const p=LIVE.pending;LIVE.pending=null;document.querySelectorAll('.modal.dwait').forEach(x=>x.remove());duelStart(p.id,m.from_sid,p.qs)}}
+  else if(m.kind==='decline'){if(LIVE.pending&&LIVE.pending.id===d.id){LIVE.pending=null;document.querySelectorAll('.modal.dwait').forEach(x=>x.remove());toast(who+' ahora no puede jugar')}}
+  else if(m.kind==='ans'){const D=LIVE.duel;if(D&&D.id===d.id){D.opp[d.i]=!!d.ok;D.oppMs+=Number(d.ms)||0;duelLanes();if(D.opp.filter(x=>x!==undefined).length>=D.qs.length){D.oppDone=true;if(D.myDone)duelEnd()}}}
+  else if(m.kind==='quit'){const D=LIVE.duel;if(D&&D.id===d.id){D.oppQuit=true;D.oppDone=true;toast(who+' ha salido del duelo');if(D.myDone)duelEnd()}}}
+// ---------- duelo de preguntas ----------
+function duelQs(n=8){const out=[],seen=new Set();const ids=ALL.map(s=>s.id);
+  for(let k=0;k<120&&out.length<n;k++){const id=pick(ids);let q;try{q=makeAny(id,new Set())}catch(e){continue}
+    if(!q||!Array.isArray(q.options)||q.options.length<2||q.answer==null||!q.options.includes(q.answer))continue;const key=q.text+'|'+q.answer;if(seen.has(key))continue;seen.add(key);
+    out.push({skill:id,sname:SKM[id]?SKM[id].name:'',text:q.text,vis:q.vis&&q.vis.length<9000?q.vis:'',options:q.options,answer:q.answer})}
+  return out}
+function duelInvite(fid){const qs=duelQs();if(qs.length<4){toast('No hay preguntas suficientes para el duelo');return}const id='d'+Date.now()+Math.random().toString(36).slice(2,6);
+  LIVE.pending={id,to:fid,qs};liveSend(fid,'invite',{id,qs});livePing();
+  const m=document.createElement('div');m.className='modal dwait';m.innerHTML=`<div class="card" style="text-align:center"><div style="font-size:54px;animation:wob 1s infinite">⚔️</div><h3 style="font-family:'Baloo 2';font-size:24px;margin:4px 0">Esperando a ${esc(fname(fid))}…</h3><p class="muted" style="font-weight:700">Le ha llegado tu reto. Cuando acepte, empezáis a la vez.</p><button class="btn ghost" style="width:100%;background:#efeaff;color:#5b3fd6;box-shadow:0 5px 0 #d8cfff" id="dwx">Cancelar</button></div><style>@keyframes wob{0%,100%{transform:rotate(-10deg)}50%{transform:rotate(10deg) scale(1.1)}}</style>`;
+  document.body.appendChild(m);m.querySelector('#dwx').onclick=()=>{LIVE.pending=null;m.remove()};
+  setTimeout(()=>{if(LIVE.pending&&LIVE.pending.id===id){LIVE.pending=null;m.remove();toast(fname(fid)+' no ha contestado')}},45000)}
+function duelOffer(fid,d){if(LIVE.duel)return liveSend(fid,'decline',{id:d.id});const who=fname(fid);try{navigator.vibrate&&navigator.vibrate(200)}catch(e){}beep(true);
+  const m=document.createElement('div');m.className='modal';m.style.zIndex=80;m.innerHTML=`<div class="card" style="text-align:center;max-width:420px"><div style="font-size:60px">⚔️</div><h3 style="font-family:'Baloo 2';font-size:26px;margin:4px 0">¡${esc(who)} te reta a un duelo!</h3><p class="muted" style="font-weight:700">${d.qs.length} preguntas. Gana quien acierte más (y si empatáis, la más rápida).</p>
+   <div class="row" style="gap:10px"><button class="btn ghost" style="flex:1;background:#efeaff;color:#5b3fd6;box-shadow:0 5px 0 #d8cfff" id="dno">Ahora no</button><button class="btn green" style="flex:1" id="dsi">¡Acepto!</button></div></div>`;
+  document.body.appendChild(m);const t=setTimeout(()=>m.remove(),40000);
+  m.querySelector('#dno').onclick=()=>{clearTimeout(t);m.remove();liveSend(fid,'decline',{id:d.id})};
+  m.querySelector('#dsi').onclick=()=>{clearTimeout(t);m.remove();if(typeof Z!=='undefined'&&Z)Z=null;liveSend(fid,'accept',{id:d.id});duelStart(d.id,fid,d.qs)}}
+function duelStart(id,fid,qs){LIVE.duel={id,fid,qs,i:0,my:[],myMs:0,opp:[],oppMs:0,myDone:false,oppDone:false,t0:0};livePing();duelQ()}
+function duelLanes(){const D=LIVE.duel,el=document.getElementById('lanes');if(!D||!el)return;const lane=(name,arr,me)=>{const sc=arr.filter(x=>x).length;return `<div class="lane ${me?'me':''}"><b>${esc(name)}</b><div class="ldots">${D.qs.map((_,j)=>`<i class="${arr[j]===true?'ok':arr[j]===false?'ko':''}"></i>`).join('')}</div><span class="lsc">${sc}</span></div>`};
+  el.innerHTML=lane(S.name||'Tú',D.my,true)+lane(fname(D.fid),D.opp,false)}
+function duelQ(){const D=LIVE.duel;if(!D)return;if(D.i>=D.qs.length){D.myDone=true;if(D.oppDone)return duelEnd();
+    $app.innerHTML=`<div class="card" style="text-align:center;margin-top:20px"><div id="lanes" class="lanes"></div><div style="font-size:50px;margin-top:10px">⏳</div><h3 style="font-family:'Baloo 2';font-size:24px">¡Has terminado! Esperando a ${esc(fname(D.fid))}…</h3>${emoBar()}</div>`;duelLanes();bindEmoBar();
+    setTimeout(()=>{if(LIVE.duel===D&&!D.ended){D.oppDone=true;duelEnd()}},70000);return}
+  const q=D.qs[D.i];D.t0=Date.now();
+  $app.innerHTML=`<div class="qtop"><button class="xbtn" id="dquit">✕</button><div style="flex:1;font-weight:800;text-align:center">⚔️ Duelo · ${D.i+1}/${D.qs.length}</div></div><div id="lanes" class="lanes"></div>
+   <div class="card qcard"><span class="qtag" style="background:#ff7a59">${esc(q.sname)}</span><div class="qtext">${q.text}</div>${q.vis?`<div class="qvis">${q.vis}</div>`:''}<div class="opts ${q.options.some(o=>String(o).length>26)?'one':''}">${q.options.map(o=>`<button class="opt" data-o="${esc(o)}">${esc(o)}</button>`).join('')}</div></div>${emoBar()}`;
+  duelLanes();bindEmoBar();
+  document.getElementById('dquit').onclick=()=>{if(!confirmBox('¿Salir del duelo?'))return;liveSend(D.fid,'quit',{id:D.id});LIVE.duel=null;home()};
+  $app.querySelectorAll('.opt').forEach(b=>b.onclick=()=>{if(D.lock)return;D.lock=true;const ok=b.dataset.o===String(q.answer),ms=Date.now()-D.t0;
+    $app.querySelectorAll('.opt').forEach(x=>{if(x.dataset.o===String(q.answer))x.classList.add('right');else if(x===b)x.classList.add('wrong')});
+    D.my[D.i]=ok;D.myMs+=ms;beep(ok);try{record({skill:q.skill},ok)}catch(e){}duelLanes();liveSend(D.fid,'ans',{id:D.id,i:D.i,ok,ms});
+    setTimeout(()=>{D.lock=false;D.i++;duelQ()},ok?700:1300)})}
+function emoBar(){return `<div class="emobar">${EMOS.slice(0,6).map(e=>`<button data-e="${e}">${e}</button>`).join('')}</div>`}
+function bindEmoBar(){const D=LIVE.duel;$app.querySelectorAll('.emobar [data-e]').forEach(b=>b.onclick=()=>{if(D)liveSend(D.fid,'emoji',{e:b.dataset.e});floatEmo(b.dataset.e,'')})}
+function duelEnd(){const D=LIVE.duel;if(!D||D.ended)return;D.ended=true;const a=D.my.filter(x=>x).length,b=D.opp.filter(x=>x).length,on=fname(D.fid);
+  const win=D.oppQuit||a>b||(a===b&&D.myMs<D.oppMs&&D.opp.length===D.qs.length),tie=!D.oppQuit&&a===b&&D.myMs===D.oppMs;const gems=win?20:tie?12:8;S.gems+=gems;S.duels=S.duels||{w:0,l:0};if(win)S.duels.w++;else if(!tie)S.duels.l++;Store.saveState(S);
+  LIVE.duel=null;
+  $app.innerHTML=`<div class="card result"><div style="font-size:70px">${win?'🏆':tie?'🤝':'💪'}</div><h2 style="font-size:32px">${win?'¡Has ganado el duelo!':tie?'¡Empate!':'¡Buen duelo!'}</h2>
+   <div class="stats3"><div><b>${a}/${D.qs.length}</b>${esc(S.name||'Tú')}</div><div><b>${b}/${D.qs.length}</b>${esc(on)}</div><div><b>+${gems}</b>gemas</div></div>
+   <p class="muted" style="font-weight:700">${D.oppQuit?on+' salió del duelo.':win?'¡Acertaste más'+(a===b?' y más rápido':'')+'!':tie?'Mismos aciertos y mismo tiempo.':on+' ganó esta vez. ¡Pide la revancha!'} · Duelos ganados: ${S.duels.w}</p>
+   <div class="row" style="gap:10px;margin-top:12px"><button class="btn ghost" style="flex:1;background:#efeaff;color:#5b3fd6;box-shadow:0 5px 0 #d8cfff" id="dh">A la base</button><button class="btn" style="flex:1" id="dr">⚔️ Revancha</button></div></div>`;
+  beep('win');if(win)try{burst()}catch(e){}
+  document.getElementById('dh').onclick=home;document.getElementById('dr').onclick=()=>{home();duelInvite(D.fid)}}
+(function(){const st=document.createElement('style');st.textContent=`#livebar{position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:40;display:flex;gap:6px}
+#livebar button{border:0;border-radius:20px;padding:6px 12px 6px 10px;font:800 13px inherit;font-family:inherit;background:#1d1b3add;color:#fff;box-shadow:0 4px 14px #0005;display:flex;align-items:center;gap:6px;cursor:pointer;backdrop-filter:blur(6px)}
+#livebar .dot{width:10px;height:10px;border-radius:50%;background:#9b97b8}#livebar .on .dot{background:#3ddc97;box-shadow:0 0 0 0 #3ddc97;animation:lpulse 1.6s infinite}
+@keyframes lpulse{0%{box-shadow:0 0 0 0 #3ddc97aa}100%{box-shadow:0 0 0 10px #3ddc9700}}
+.emog{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}.emog button,.emobar button{font-size:28px;border:0;background:#f3f1ff;border-radius:14px;padding:6px 0;cursor:pointer;transition:transform .15s}.emog button:active,.emog button.sent{transform:scale(1.3)}
+.emobar{display:flex;justify-content:center;gap:8px;margin-top:12px}.emobar button{font-size:24px;width:46px;background:#ffffff22}
+.femo{position:fixed;bottom:60px;z-index:120;pointer-events:none;text-align:center;animation:femo 2.6s ease-out forwards}.femo span{font-size:76px;display:block}.femo small{font-weight:800;color:#fff;background:#1d1b3acc;border-radius:10px;padding:2px 8px}
+@keyframes femo{0%{transform:translateY(40px) scale(.3);opacity:0}15%{transform:translateY(0) scale(1.15);opacity:1}100%{transform:translateY(-55vh) scale(1);opacity:0}}
+body.shake{animation:shk .12s linear 7}@keyframes shk{0%{transform:translate(0,0)}25%{transform:translate(-8px,3px)}50%{transform:translate(7px,-3px)}75%{transform:translate(-5px,-2px)}100%{transform:translate(0,0)}}
+.lanes{display:flex;flex-direction:column;gap:6px;margin:8px 0}.lane{display:flex;align-items:center;gap:8px;background:#ffffff1c;border-radius:14px;padding:6px 10px;color:#fff}.lane.me{background:#ffffff30}.card .lane{background:#f3f1ff;color:var(--ink)}
+.lane b{width:70px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ldots{flex:1;display:flex;gap:4px}.ldots i{flex:1;height:10px;border-radius:5px;background:#ffffff40}.card .ldots i{background:#e4e0fa}.ldots i.ok{background:#3ddc97!important}.ldots i.ko{background:#ff5d6d!important}.lsc{font-family:'Baloo 2';font-weight:800;font-size:20px}`;document.head.appendChild(st)})();
 
 start();
