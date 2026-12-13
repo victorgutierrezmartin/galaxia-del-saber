@@ -1001,7 +1001,7 @@ const itemType=i=>i.t||(SKM[i.s]&&SKM[i.s].bank?'mc':'num');
 const inScope=(i,scope)=>scope==='all'||(SKM[i.s]&&SKM[i.s].subject===scope);
 let PITEMS=[],PSCOPE='all';
 function typeStats(items){const m={};items.forEach(i=>{const t=itemType(i);m[t]=m[t]||{n:0,ok:0,ms:0};m[t].n++;if(i.ok)m[t].ok++;m[t].ms+=i.ms||0});return m}
-function aiPayload(items,scope){
+function aiPayloadFull(items,scope){
   const skills=ALL.filter(s=>scope==='all'||s.subject===scope);
   const conceptos=skills.filter(s=>st(s.id).n>0).map(s=>{const x=st(s.id);const its=items.filter(i=>i.s===s.id);
     return {id:s.id,asignatura:subj(s.subject).name,bloque:grp(s.group)?grp(s.group).name:'',concepto:s.name,respuestas:x.n,aciertos:x.ok,dominio_pct:Math.round(mastery(x)*100),ultimas_respuestas:x.hist.slice(-12).replace(/1/g,'✓').replace(/0/g,'✗'),tiempo_medio_s:its.length?Math.round(its.reduce((a,b)=>a+b.ms,0)/its.length/1000):null,ultima_practica:rel(x.last),prioridad_marcada:focusOf(s.group)==='prio'}});
@@ -1035,7 +1035,7 @@ Reglas: español de España, directo, sin emojis, sin listas ni títulos. Incluy
     if(!res||typeof res!=='object'||!(res.resumen||res.global))throw {code:'invalid_json'};
     S.aiBy[scope]={ts:Date.now(),n:items.length,data:res};Store.saveState(S);parent(scope);
   }catch(e){
-    const msg={not_granted:'No se ha dado permiso para usar Claude desde la app.',rate_limited:'Demasiadas peticiones ahora mismo. Prueba en un rato.',sampling_disabled:'Claude no está disponible para esta cuenta.',invalid_json:'La respuesta no ha llegado bien. Prueba otra vez.',session_expired:'Hay que volver a iniciar sesión.'}[e&&e.code]||'No se ha podido generar el informe. Prueba otra vez.';
+    const msg={not_granted:'No se ha dado permiso para usar Claude desde la app.',rate_limited:'Demasiadas peticiones ahora mismo. Prueba en un rato.',sampling_disabled:'Claude no está disponible para esta cuenta.',invalid_json:'La respuesta no ha llegado bien. Prueba otra vez.',session_expired:'Hay que volver a iniciar sesión.'}[e&&e.code]||(e&&e.message?esc(e.message):'No se ha podido generar el informe. Prueba otra vez.');
     out.innerHTML=`<p style="color:#b03434;font-weight:700">${msg}</p>`;btn.disabled=false;btn.textContent='Generar informe con IA';
   }
 }
@@ -1431,5 +1431,14 @@ function offlinePrompt(){if(window.OFFLINE||!API.me||API.me.user.role==='admin')
   document.body.appendChild(m);
   m.querySelector('#offok').onclick=async()=>{const b=m.querySelector('#offok');b.disabled=true;b.textContent='Preparando…';await prepareOffline();m.remove()};
   m.querySelector('#offno').onclick=()=>{try{localStorage.setItem('galaxia-snap-skip-'+API.sid,today())}catch(e){}m.remove()}}
+
+// Datos para el informe con IA, recortados para que quepan siempre (con muchas sesiones se pasaban del límite)
+function aiPayload(items,scope){const d=aiPayloadFull(items,scope);const cut=v=>typeof v==='string'&&v.length>140?v.slice(0,137)+'…':v;
+  const trim=a=>(a||[]).map(o=>{const r={};for(const k in o)r[k]=cut(o[k]);return r});
+  d.fallos_recientes=trim(d.fallos_recientes).slice(0,40);d.aciertos_recientes=trim(d.aciertos_recientes).slice(0,12);
+  if(Array.isArray(d.conceptos_sin_empezar)&&d.conceptos_sin_empezar.length>25)d.conceptos_sin_empezar=d.conceptos_sin_empezar.slice(0,25).concat(['…']);
+  while(JSON.stringify(d).length>20000&&d.fallos_recientes.length>10)d.fallos_recientes=d.fallos_recientes.slice(0,d.fallos_recientes.length-5);
+  if(JSON.stringify(d).length>20000)d.aciertos_recientes=[];
+  return d}
 
 start();

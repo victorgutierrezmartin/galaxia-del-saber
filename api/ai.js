@@ -7,7 +7,7 @@ import { sql, ensureSchema, currentUser, body, wrap, fail } from './_lib.js';
 //   AI_MODEL: modelo (por defecto claude-haiku-5-5 con Claude, gpt-5-mini con OpenAI)
 const LIM_USER = Number(process.env.AI_LIMIT_USER || 10);
 const LIM_TOTAL = Number(process.env.AI_LIMIT_TOTAL || 40);
-const MAX_PROMPT = 12000; // caracteres
+const MAX_PROMPT = 30000; // caracteres
 
 export function aiProvider() {
   if (process.env.ANTHROPIC_API_KEY) return 'anthropic';
@@ -53,6 +53,7 @@ export default wrap(async (req, res) => {
   const { prompt, json } = body(req);
   if (!prompt) throw fail(400, 'Petición vacía');
 
+  if (String(prompt).length > MAX_PROMPT) throw fail(413, 'Hay demasiados datos para el informe.');
   // Contador diario (por usuario y total)
   await sql`create table if not exists ai_usage(day date not null, user_id int not null, n int not null default 0, primary key(day, user_id))`;
   const [{ mine, total }] = await sql`select
@@ -62,12 +63,12 @@ export default wrap(async (req, res) => {
   if (total >= LIM_TOTAL) throw fail(429, 'Se ha llegado al límite diario de la IA. Mañana más.');
   await sql`insert into ai_usage(day, user_id, n) values (current_date, ${u.id}, 1) on conflict (day, user_id) do update set n = ai_usage.n + 1`;
 
-  const p = String(prompt).slice(0, MAX_PROMPT) + (json ? '\n\nResponde solo con un objeto JSON válido, sin texto antes ni después.' : '');
+  const p = String(prompt) + (json ? '\n\nResponde solo con un objeto JSON válido, sin texto antes ni después.' : '');
   const maxTokens = json ? 4000 : 1200;
   let text;
   try { text = prov === 'anthropic' ? await callAnthropic(p, maxTokens) : await callOpenAI(p, maxTokens, json); }
   catch (e) { await sql`update ai_usage set n = greatest(n - 1, 0) where day = current_date and user_id = ${u.id}`; throw e; }
   let out = text;
-  if (json) { const m = text.replace(/```(json)?/g, '').match(/\{[\s\S]*\}/); try { out = JSON.parse(m ? m[0] : text); } catch { throw fail(502, 'La IA no devolvió un informe válido. Prueba otra vez.'); } }
+  if (json) { const m = text.replace(/```(json)?/g, '').match(/\{[\s\S]*\}/); try { out = JSON.parse(m ? m[0] : text); } catch { await sql`update ai_usage set n = greatest(n - 1, 0) where day = current_date and user_id = ${u.id}`; throw fail(502, 'La IA no devolvió un informe válido. Prueba otra vez.'); } }
   res.json({ out });
 });
