@@ -124,7 +124,8 @@ Haz entre 12 y 25 preguntas variadas, de lo más importante a lo menos. Tipos pe
 - {"tipo":"ordenar","p":"Ordena:","items":["primero","segundo","tercero"],"x":"..."}  (items en el orden correcto)
 - {"tipo":"clasificar","p":"Clasifica:","grupos":{"Grupo A":["x","y"],"Grupo B":["z","w"]},"x":"..."}
 Puedes usar <b>negrita</b> en "p" y "x". Nada de imágenes.
-Responde SOLO con un objeto JSON: {"titulo":"${titulo ? titulo.replace(/"/g, "'") : 'título corto del tema'}","resumen":"2-4 frases con lo esencial para estudiar, con <b>negritas</b>","preguntas":[...]}`;
+Añade también entre 8 y 16 "tarjetas" de estudio (tipo flashcard) con lo esencial: {"f":"pregunta o concepto corto","b":"respuesta breve, puede llevar <b>negrita</b> y <br>"}.
+Responde SOLO con un objeto JSON: {"titulo":"${titulo ? titulo.replace(/"/g, "'") : 'título corto del tema'}","resumen":"2-4 frases con lo esencial para estudiar, con <b>negritas</b>","tarjetas":[...],"preguntas":[...]}`;
     const send = async (extra) => {
       const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
         body: JSON.stringify(Object.assign({ model: process.env.AI_VISION_MODEL || process.env.AI_MODEL || 'claude-haiku-5-5', max_tokens: 8000,
@@ -142,7 +143,7 @@ Responde SOLO con un objeto JSON: {"titulo":"${titulo ? titulo.replace(/"/g, "'"
     if (!qs.length) throw fail(502, 'No he sacado preguntas de las fotos. Prueba con fotos más nítidas.');
     const [col] = await sql`select data->>'color' as c from temas where data->>'asignatura' = ${asig} limit 1`;
     const slug = (asig + '-' + (t.titulo || titulo || 'ficha')).toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
-    return res.json({ tema: { id: slug + '-' + Date.now().toString(36), asignatura: asig, color: (col && col.c) || '#7b5cff', idioma: en ? 'en' : undefined, curso: '4.º', fuente: 'Foto de ficha', titulo: String(t.titulo || titulo || 'Ficha'), resumen: String(t.resumen || ''), creado: Date.now(), preguntas: qs } });
+    return res.json({ tema: { id: slug + '-' + Date.now().toString(36), asignatura: asig, color: (col && col.c) || '#7b5cff', idioma: en ? 'en' : undefined, curso: '4.º', fuente: 'Foto de ficha', titulo: String(t.titulo || titulo || 'Ficha'), resumen: String(t.resumen || ''), tarjetas: (Array.isArray(t.tarjetas) ? t.tarjetas : []).filter(c => c && c.f && c.b).slice(0, 20), creado: Date.now(), preguntas: qs } });
   }
   if (a === 'importTemas') {
     let list = Array.isArray(b.temas) ? b.temas : (b.temas && b.temas.temas) || [];

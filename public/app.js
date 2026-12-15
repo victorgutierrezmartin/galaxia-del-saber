@@ -209,11 +209,11 @@ function buildRegistry(temas){
     .sort((a,b)=>((a.orden??1e9)-(b.orden??1e9))||((a.creado||0)-(b.creado||0)));
   for(const t of ts){
     const sname=t.asignatura||'Otras';const sid=slug(sname)||'otras';
-    let sub=SUBJECTS.find(s=>s.id===sid);
+    let sub=SUBJECTS.find(s=>s.id===sid||slug(s.name)===sid);
     if(!sub){sub={id:sid,name:sname,hex:t.color||PALETTE[(SUBJECTS.length-1)%PALETTE.length]};SUBJECTS.push(sub)}
     const gid='t_'+t.id;
-    GROUPS.push({id:gid,name:t.titulo,hex:sub.hex,subject:sid,tema:t});
-    ALL.push({id:gid,name:t.titulo,subject:sid,group:gid,bank:t.preguntas,tema:t});
+    GROUPS.push({id:gid,name:t.titulo,hex:sub.hex,subject:sub.id,tema:t});
+    ALL.push({id:gid,name:t.titulo,subject:sub.id,group:gid,bank:t.preguntas,tema:t});
   }
   SKM=Object.fromEntries(ALL.map(s=>[s.id,s]));
 }
@@ -1152,8 +1152,8 @@ function examCard(e,kid){const sb=exSub(e),d=daysTo(e),r=readiness(e),[L,col]=re
 function homeExamCard(){const ex=pendingExams()[0];if(!ex)return '';const d=daysTo(ex),r=readiness(ex),[L,col]=readyLab(r);const sb=exSub(ex);const more=pendingExams().length-1;
   return `<div class="exhome" style="border-color:${sb.hex}"><div style="font-size:34px">📝</div><div style="flex:1"><div style="font-weight:800;font-size:13px;opacity:.8">Próximo examen · ${inDays(d)}</div><div style="font-family:'Baloo 2';font-weight:800;font-size:19px;line-height:1.15">${esc(ex.asignatura)}: ${esc(ex.titulo)}</div>
   <div class="exbar" style="background:#ffffff22"><i style="width:${r===null?0:Math.max(3,Math.round(r*100))}%;background:${col}"></i></div><div style="font-size:12px;font-weight:800;margin-top:3px">${L}${r===null?'':' · '+Math.round(r*100)+'%'}${more>0?` · y ${more} más`:''}</div></div>
-  <div style="display:flex;flex-direction:column;gap:6px">${(ex.estudio||[]).length?`<button class="btn sm" data-est="${ex.id}">📖 Estudiar</button>`:""}<button class="btn sm green" data-exs="${ex.id}">✏️ Practicar</button><button class="btn sm ghost" id="exall" style="background:#ffffff22;color:#fff;box-shadow:none">Todos los exámenes</button></div></div>`}
-function bindExamBtns(){$app.querySelectorAll('[data-est]').forEach(b=>b.onclick=()=>{const e=EXAMS.find(x=>x.id===b.dataset.est);if(e){studyView(e,0);window.scrollTo(0,0)}});$app.querySelectorAll('[data-exs]').forEach(b=>b.onclick=()=>{const e=EXAMS.find(x=>x.id===b.dataset.exs);if(e)examStudy(e)});const a=document.getElementById('exall');if(a)a.onclick=examsView}
+  <div style="display:flex;flex-direction:column;gap:6px">${examHasStudy(ex)?`<button class="btn sm" data-est="${ex.id}" style="background:#ff7ab6;box-shadow:0 4px 0 #d94f8f">📖 Estudiar</button>`:""}<button class="btn sm green" data-exs="${ex.id}">✏️ Practicar</button><button class="btn sm ghost" id="exall" style="background:#ffffff22;color:#fff;box-shadow:none">Todos los exámenes</button></div></div>`}
+function bindExamBtns(){$app.querySelectorAll('[data-est]').forEach(b=>b.onclick=()=>{const e=EXAMS.find(x=>x.id===b.dataset.est);if(e)studyExam(e)});$app.querySelectorAll('[data-exs]').forEach(b=>b.onclick=()=>{const e=EXAMS.find(x=>x.id===b.dataset.exs);if(e)examStudy(e)});const a=document.getElementById('exall');if(a)a.onclick=examsView}
 function examsView(){const pend=pendingExams(),done=EXAMS.filter(e=>e.hecho||(daysTo(e)!==null&&daysTo(e)<0)).sort((a,b)=>fkey(a)<fkey(b)?1:-1);
   const byDay={};pend.forEach(e=>{const k=e.fecha||'';(byDay[k]=byDay[k]||[]).push(e)});
   $app.innerHTML=header('Mis exámenes')+`<p style="font-weight:800;opacity:.85;margin:0 0 12px">Cada vez que repasas un examen, su barra sube. ¡Llénalas todas antes de cada fecha!</p>`+
@@ -1287,7 +1287,7 @@ async function bootStudent(id){
   if(!window.OFFLINE)await syncOffline(id);
   if(S.fix!==3){try{const ses=await Store.listSessions();if(ses&&ses.length)rebuildFromSessions(ses);S.fix=3;Store.saveState(S)}catch(e){}}
   streakNote=checkStreak();if(streakNote)Store.saveState(S);
-  initMastered();migrateStickers();applyTheme();home();babyIntro();offlinePrompt();liveStart();
+  initMastered();migrateStickers();applyTheme();home();babyIntro();newsModal();offlinePrompt();liveStart();
 }
 async function start(){
   if(window.OFFLINE)return bootOffline(window.OFFLINE_SEED||{});
@@ -1990,5 +1990,60 @@ function bindPhoto(el){const f=el.querySelector('#ph_f');if(!f)return;let imgs=[
 .petbar{height:9px;border-radius:6px;background:#eee;overflow:hidden;margin-top:2px}.petbar i{display:block;height:100%;border-radius:6px}
 .pickg{display:grid;grid-template-columns:repeat(auto-fill,minmax(60px,1fr));gap:6px;max-height:190px;overflow:auto;padding:2px}.pickg button{border:3px solid transparent;border-radius:14px;background:#f3f1ff;padding:2px;cursor:pointer}.pickg button.on{border-color:#3ddc97;background:#e3f8ef}.pickg button.r{background:#fff4d6}
 .tradeb{display:flex;align-items:center;justify-content:center;gap:10px}.tradeb>div{display:flex;flex-direction:column;align-items:center;font-size:13px}.tradeb b{color:var(--muted)}`;document.head.appendChild(st)})();
+
+/* ===================== estudiar para el examen: resumen + tarjetas ===================== */
+function examTemas(ex){return examSkills(ex).map(id=>SKM[id]).filter(s=>s&&s.tema&&(s.tema.resumen||(s.tema.tarjetas||[]).length)).map(s=>s.tema)}
+function examHasStudy(ex){return examTemas(ex).length>0}
+function studyExam(ex){const ts=examTemas(ex);if(!ts.length)return examStudy(ex);const d=daysTo(ex);const sb=exSub(ex);
+  const tot=ts.reduce((a,t)=>a+(t.tarjetas||[]).length,0);
+  $app.innerHTML=header('Estudiar')+`<div class="sthero" style="background:linear-gradient(135deg,${sb.hex},#7b5cff)"><div style="font-size:42px">📚</div><div style="flex:1"><div style="font-weight:800;font-size:13px;opacity:.9">${d===null?'Examen':'Examen '+inDays(d)}</div><div style="font-family:'Baloo 2';font-weight:800;font-size:22px;line-height:1.1">${esc(ex.asignatura)}: ${esc(ex.titulo)}</div></div></div>
+   ${ex.nota?`<div class="notice" style="margin-top:12px">📌 ${esc(ex.nota)}</div>`:''}
+   <div class="ststeps"><div><b>1</b>Lee el resumen</div><div><b>2</b>Repasa las tarjetas</div><div><b>3</b>Practica preguntas</div></div>
+   ${ts.map((t,i)=>`<div class="card stcard"><div style="display:flex;align-items:center;gap:8px"><span style="font-size:26px">📖</span><b style="font-family:'Baloo 2';font-size:19px;flex:1">${esc(t.titulo)}</b></div>
+     ${t.fuente?`<div class="muted" style="font-size:12px;font-weight:700">${esc(t.fuente)}</div>`:''}
+     <div class="stres">${t.resumen||''}</div>
+     ${(t.tarjetas||[]).length?`<button class="btn" style="width:100%;margin-top:10px;background:#ff7ab6;box-shadow:0 5px 0 #d94f8f" data-deck="${i}">🃏 Repasar con tarjetas (${t.tarjetas.length})</button>`:''}</div>`).join('')}
+   <button class="btn green" style="width:100%;margin-top:14px" id="stpr">✏️ ¡A practicar preguntas del examen!</button>`;
+  document.getElementById('back').onclick=home;document.getElementById('stpr').onclick=()=>examStudy(ex);
+  $app.querySelectorAll('[data-deck]').forEach(b=>b.onclick=()=>deck(ts[+b.dataset.deck],ex));window.scrollTo(0,0)}
+function deck(t,ex){let q=(t.tarjetas||[]).map((c,i)=>i);q.sort(()=>Math.random()-0.5);let known=0,total=q.length,flip=false;
+  const draw=()=>{if(!q.length){const k='deck_'+t.id+'_'+today();const first=!S[k];if(first){S[k]=1;S.gems+=10;Store.saveState(S)}
+      $app.innerHTML=`<div class="card result"><div style="font-size:66px">🌟</div><h2>¡Has repasado todas las tarjetas!</h2><p class="muted" style="font-weight:700">${esc(t.titulo)}${first?' · +10 💎':''}</p>
+       <div class="row" style="gap:10px;margin-top:12px"><button class="btn ghost" style="flex:1;background:#efeaff;color:#5b3fd6;box-shadow:0 5px 0 #d8cfff" id="dkagain">Otra vez</button><button class="btn green" style="flex:1" id="dkpr">✏️ A practicar</button></div></div>`;
+      beep('win');try{burst()}catch(e){}document.getElementById('dkagain').onclick=()=>deck(t,ex);document.getElementById('dkpr').onclick=()=>ex?examStudy(ex):home();return}
+    const c=t.tarjetas[q[0]];flip=false;
+    $app.innerHTML=`<div class="qtop"><button class="xbtn" id="dkx">✕</button><div style="flex:1;font-weight:800;text-align:center">🃏 Tarjetas · ${known}/${total} sabidas</div></div>
+     <div class="pbar" style="margin:6px 0 14px"><i style="width:${Math.round(known/total*100)}%"></i></div>
+     <div class="flip" id="fc"><div class="fin"><div class="ff"><div>${c.f}</div><small>Toca para ver la respuesta</small></div><div class="fb"><div>${c.b}</div></div></div></div>
+     <div class="row" id="dkb" style="gap:10px;margin-top:16px;visibility:hidden"><button class="btn" style="flex:1;background:#ffc23d;color:#5c4200;box-shadow:0 5px 0 #d9a000" id="dkno">🤔 Otra vez</button><button class="btn green" style="flex:1" id="dkok">😊 ¡Me la sé!</button></div>`;
+    const fc=document.getElementById('fc');fc.onclick=()=>{flip=!flip;fc.classList.toggle('on',flip);document.getElementById('dkb').style.visibility='visible';beep(true)};
+    document.getElementById('dkx').onclick=()=>ex?studyExam(ex):home();
+    document.getElementById('dkok').onclick=()=>{q.shift();known++;draw()};
+    document.getElementById('dkno').onclick=()=>{q.push(q.shift());draw()}};
+  draw()}
+// aviso grande de contenido nuevo, diciendo para qué examen es
+let NEWS_SHOWN=false;
+function newsModal(){if(NEWS_SHOWN||!NEWS||(API.me&&API.me.user&&API.me.user.role==='admin'))return;NEWS_SHOWN=true;
+  const exFor=t=>pendingExams().find(e=>examSkills(e).includes('t_'+t.id));
+  const rows=NEWS.t.map(t=>{const e=exFor(t);return `<div class="nwrow"><span>📚</span><div><b>${esc(t.titulo)}</b><div class="muted" style="font-size:13px;font-weight:700">${esc(t.asignatura||'')}${e?` · <span style="color:#e5484d">¡para el examen ${daysTo(e)===null?'':inDays(daysTo(e))}!</span>`:''}</div></div></div>`})
+   .concat(NEWS.e.map(e=>`<div class="nwrow"><span>📝</span><div><b>Examen de ${esc(e.asignatura)}</b><div class="muted" style="font-size:13px;font-weight:700">${esc(e.titulo)}${daysTo(e)!==null?' · '+inDays(daysTo(e)):''}</div></div></div>`));
+  const target=pendingExams().find(e=>examHasStudy(e)&&(NEWS.e.some(x=>x.id===e.id)||NEWS.t.some(t=>examSkills(e).includes('t_'+t.id))));
+  const m=document.createElement('div');m.className='modal';m.style.zIndex=75;
+  m.innerHTML=`<div class="card" style="text-align:center;max-width:440px;animation:pop .5s cubic-bezier(.2,1.6,.4,1)"><div style="font-size:15px;font-weight:800;color:#ff5d8f;letter-spacing:1px">📢 ¡CONTENIDO NUEVO!</div>
+   <h3 style="font-family:'Baloo 2';font-size:26px;margin:4px 0 8px">Hay cosas nuevas para estudiar</h3><div style="text-align:left">${rows.join('')}</div>
+   <div class="row" style="gap:10px;margin-top:12px"><button class="btn ghost" style="flex:1;background:#efeaff;color:#5b3fd6;box-shadow:0 5px 0 #d8cfff" id="nwl">Luego</button>${target?`<button class="btn green" style="flex:1" id="nwgo">📖 ¡Estudiar ahora!</button>`:`<button class="btn green" style="flex:1" id="nwok">¡Vale!</button>`}</div></div>`;
+  document.body.appendChild(m);beep(true);try{burst()}catch(e){}
+  m.querySelector('#nwl').onclick=()=>m.remove();
+  const ok=()=>{S.seen={t:NEWS.tIds,e:NEWS.eIds};NEWS=null;Store.saveState(S);m.remove()};
+  const g=m.querySelector('#nwgo');if(g)g.onclick=()=>{ok();studyExam(target)};const k=m.querySelector('#nwok');if(k)k.onclick=()=>{ok();home()}}
+(function(){const st=document.createElement('style');st.textContent=`.sthero{display:flex;align-items:center;gap:12px;padding:16px;border-radius:22px;color:#fff;margin-top:6px;box-shadow:0 8px 24px #0004}
+.ststeps{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0}.ststeps div{background:#ffffff1c;border-radius:14px;padding:8px;text-align:center;font-weight:800;font-size:12px}.ststeps b{display:block;font-family:'Baloo 2';font-size:22px;color:#ffd23f}
+.stcard{margin-top:12px;padding:16px}.stres{font-size:15.5px;line-height:1.6;margin-top:8px}.stres b{color:#5b3fd6}
+.flip{perspective:1200px;height:300px;cursor:pointer}.fin{position:relative;width:100%;height:100%;transition:transform .55s cubic-bezier(.3,1.4,.5,1);transform-style:preserve-3d}.flip.on .fin{transform:rotateY(180deg)}
+.ff,.fb{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:26px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:22px;font-weight:800;line-height:1.45;box-shadow:0 10px 0 #0003,0 18px 40px #0004}
+.ff{background:linear-gradient(135deg,#7b5cff,#4f8cff);color:#fff;font-family:'Baloo 2';font-size:25px}.ff small{font:700 13px inherit;font-family:inherit;opacity:.8;margin-top:14px}
+.fb{background:#fff;color:var(--ink);transform:rotateY(180deg);font-size:18px;font-weight:700}.fb b{color:#5b3fd6}
+.nwrow{display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border-radius:14px;background:#f3f1ff;margin-top:6px}.nwrow>span{font-size:24px}
+.pbar{height:10px;border-radius:6px;background:#ffffff22;overflow:hidden}.pbar i{display:block;height:100%;background:#3ddc97;border-radius:6px}`;document.head.appendChild(st)})();
 
 start();
