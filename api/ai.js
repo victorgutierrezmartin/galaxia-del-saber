@@ -4,10 +4,11 @@ import { sql, ensureSchema, currentUser, body, wrap, fail } from './_lib.js';
 // Límites para controlar el gasto:
 //   AI_LIMIT_USER  (por defecto 10): llamadas por usuario y día
 //   AI_LIMIT_TOTAL (por defecto 40): llamadas en total al día
-//   AI_MODEL: modelo (por defecto claude-haiku-5-5 con Claude, gpt-5-mini con OpenAI)
+//   AI_MODEL: modelo (por defecto claude-sonnet-5-5 con Claude, gpt-5-mini con OpenAI)
 const LIM_USER = Number(process.env.AI_LIMIT_USER || 10);
 const LIM_TOTAL = Number(process.env.AI_LIMIT_TOTAL || 40);
 const MAX_PROMPT = 30000; // caracteres
+let lastModel = null;
 
 export function aiProvider() {
   if (process.env.ANTHROPIC_API_KEY) return 'anthropic';
@@ -20,7 +21,7 @@ async function callAnthropic(prompt, maxTokens) {
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify(Object.assign({ model: process.env.AI_MODEL || 'claude-haiku-5-5', max_tokens: maxTokens, messages: [{ role: 'user', content: prompt }] }, extra)),
+      body: JSON.stringify(Object.assign({ model: process.env.AI_MODEL || 'claude-sonnet-5-5', max_tokens: maxTokens, messages: [{ role: 'user', content: prompt }] }, extra)),
     });
     return { r, j: await r.json() };
   };
@@ -28,6 +29,7 @@ async function callAnthropic(prompt, maxTokens) {
   let { r, j } = await send({ thinking: { type: 'disabled' } });
   if (!r.ok && r.status === 400) ({ r, j } = await send({}));
   if (!r.ok) { console.error(j); throw fail(502, 'Error de la IA'); }
+  lastModel = j.model || null;
   const text = (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('');
   if (!text.trim()) { console.error('IA sin texto', j.stop_reason, (j.content || []).map(c => c.type), j.usage); throw fail(502, 'La IA no ha respondido. Prueba otra vez.'); }
   return text;
@@ -70,5 +72,5 @@ export default wrap(async (req, res) => {
   catch (e) { await sql`update ai_usage set n = greatest(n - 1, 0) where day = current_date and user_id = ${u.id}`; throw e; }
   let out = text;
   if (json) { const m = text.replace(/```(json)?/g, '').match(/\{[\s\S]*\}/); try { out = JSON.parse(m ? m[0] : text); } catch { await sql`update ai_usage set n = greatest(n - 1, 0) where day = current_date and user_id = ${u.id}`; throw fail(502, 'La IA no devolvió un informe válido. Prueba otra vez.'); } }
-  res.json({ out });
+  res.json({ out, model: lastModel });
 });

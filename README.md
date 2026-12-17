@@ -21,7 +21,7 @@ App de repaso gamificada para Primaria, con cuentas por alumna, zona de adultos 
    - `ADMIN_USER`: tu usuario de superadmin.
    - `ADMIN_PASSWORD`: contraseña del superadmin para el primer acceso.
    - IA (informe de la zona de adultos, corrección de respuestas abiertas, «Explícamelo»). Una de las dos:
-     - `ANTHROPIC_API_KEY`: clave de Claude (preferente). Modelo por defecto `claude-haiku-5-5`.
+     - `ANTHROPIC_API_KEY`: clave de Claude (preferente). Modelo por defecto `claude-sonnet-5-5`.
      - `OPENAI_API_KEY`: clave de OpenAI. Modelo por defecto `gpt-5-mini`.
    - `AI_MODEL` (opcional): cambiar el modelo.
    - `AI_LIMIT_USER` (opcional, por defecto 10): llamadas a la IA por usuario y día. El superadmin no tiene este límite.

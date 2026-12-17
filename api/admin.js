@@ -128,7 +128,7 @@ Añade también entre 8 y 16 "tarjetas" de estudio (tipo flashcard) con lo esenc
 Responde SOLO con un objeto JSON: {"titulo":"${titulo ? titulo.replace(/"/g, "'") : 'título corto del tema'}","resumen":"2-4 frases con lo esencial para estudiar, con <b>negritas</b>","tarjetas":[...],"preguntas":[...]}`;
     const send = async (extra) => {
       const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
-        body: JSON.stringify(Object.assign({ model: process.env.AI_VISION_MODEL || process.env.AI_MODEL || 'claude-haiku-5-5', max_tokens: 8000,
+        body: JSON.stringify(Object.assign({ model: process.env.AI_VISION_MODEL || process.env.AI_MODEL || 'claude-sonnet-5-5', max_tokens: 8000,
           messages: [{ role: 'user', content: [...imgs.map(d => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: d } })), { type: 'text', text: prompt }] }] }, extra)) });
       return { r, j: await r.json() };
     };
