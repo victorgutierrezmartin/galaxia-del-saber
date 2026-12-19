@@ -22,8 +22,8 @@ export default wrap(async (req, res) => {
   }
   // Álbumes de las demás niñas (solo nombre y cromos) para comparar colecciones
   if (what === 'friends' && m === 'GET') {
-    const r = await sql`select id, name, state->'stickers' as stickers from students where id <> ${sid} order by id`;
-    return res.json({ friends: r.map(x => ({ id: x.id, name: x.name, stickers: Object.fromEntries(Object.entries(x.stickers || {}).filter(([k]) => /^b\d\d-\w+$/.test(k))) })) });
+    const r = await sql`select id, name, state->'stickers' as stickers, state->'tree' as tree from students where id <> ${sid} order by id`;
+    return res.json({ friends: r.map(x => ({ id: x.id, name: x.name, stickers: Object.fromEntries(Object.entries(x.stickers || {}).filter(([k]) => /^b\d\d-\w+$/.test(k))), tree: Array.isArray(x.tree) ? x.tree.filter(k => /^b\d\d-\w+$/.test(String(k))).slice(0, 12) : [] })) });
   }
   if (what === 'state' && m === 'PUT') {
     const s = body(req).state;

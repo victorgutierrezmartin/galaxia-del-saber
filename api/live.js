@@ -101,7 +101,7 @@ export default wrap(async (req, res) => {
     return res.json({ ok: true, msg: r });
   }
   // Juegos: guardar puntuación y clasificación
-  const GAMES = ['calc', 'tildes', 'memory'];
+  const GAMES = ['calc', 'tildes', 'memory', 'santa'];
   if (b.action === 'score') {
     if (u.role !== 'student') return res.json({ ok: true });
     const g = String(b.game), sc = Math.max(0, Math.min(9999, Math.round(Number(b.score) || 0)));
