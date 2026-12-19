@@ -1413,7 +1413,7 @@ async function snapshot(){const all=await Store.loadAll();const ses=((await Stor
   const seed={sid:API.sid,name:S.name,state:st,temas:all.temas||[],exams:EXAMS,sessions:ses,at:Date.now()};
   localStorage.setItem(SNAPK(API.sid),JSON.stringify(seed));localStorage.setItem('galaxia-snap-last',String(API.sid));return seed}
 async function prepareOffline(){if(window.OFFLINE)return;toast('Preparando…');
-  try{await Store.q;regSW();if(window.caches){const c=await caches.open('galaxia-v1');await c.addAll(['/','/gen.js','/app.js','/manifest.json'])}
+  try{await Store.q;regSW();if(window.caches){const c=await caches.open('galaxia-v2');await c.addAll(['/','/gen.js','/app.js','/xmas.js','/manifest.json'])}
     await snapshot();toast('¡Lista! Ya puedes abrir la app sin internet en este dispositivo.')}catch(e){toast('No se pudo preparar: '+(e.message||e))}}
 // al volver a tener internet: pasa solo lo que se hizo sin conexión
 async function syncOffline(sid){const K='galaxia-off-'+sid;let ses=null,st=null;try{ses=JSON.parse(localStorage.getItem(K+'-ses')||'null');st=JSON.parse(localStorage.getItem(K+'-state')||'null')}catch(e){}
@@ -1804,8 +1804,8 @@ const LIVE={on:false,since:0,friends:[],duel:null,pending:null,t:null};
 const EMOS=['👋','😂','😍','🥳','🔥','⭐','💪','😜','🎄','🦄','👏','😱'];
 function liveStart(){if(LIVE.on||window.OFFLINE||!API.me||API.me.user.role!=='student')return;LIVE.on=true;livePing(true)}
 async function livePing(first){clearTimeout(LIVE.t);
-  try{const r=await API.send('/api/live','POST',{action:'ping',student:API.sid,since:first?1e12:LIVE.since});
-    if(first)LIVE.since=r.last;LIVE.friends=r.friends||[];for(const m of r.msgs||[]){LIVE.since=Math.max(LIVE.since,m.id);liveMsg(m)}liveBar();try{tradeHandle(r.trades)}catch(e){console.error(e)}}catch(e){}
+  try{const r=await API.send('/api/live','POST',{action:'ping',student:API.sid,since:first?1e12:LIVE.since,chatSince:(window.CHAT&&CHAT.last)||0});
+    if(first)LIVE.since=r.last;LIVE.friends=r.friends||[];for(const m of r.msgs||[]){LIVE.since=Math.max(LIVE.since,m.id);liveMsg(m)}liveBar();try{tradeHandle(r.trades)}catch(e){console.error(e)};try{xmasPing(r)}catch(e){console.error(e)}}catch(e){}
   LIVE.t=setTimeout(livePing,LIVE.duel||LIVE.pending?1200:document.hidden?15000:4000)}
 document.addEventListener('visibilitychange',()=>{if(LIVE.on&&!document.hidden)livePing()});
 const fname=id=>{const f=LIVE.friends.find(x=>x.id===id);return f?f.name:'Tu amiga'};

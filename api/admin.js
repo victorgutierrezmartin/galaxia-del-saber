@@ -13,6 +13,11 @@ export default wrap(async (req, res) => {
   const b = req.method === 'GET' ? { action: req.query.action } : body(req);
   const a = b.action;
 
+  if (a === 'chatLog') {
+    await sql`create table if not exists chat(id serial primary key, from_sid int not null, to_sid int not null, text text not null, ts bigint not null)`;
+    const rows = await sql`select c.*, f.name as from_name, t.name as to_name from chat c join students f on f.id = c.from_sid join students t on t.id = c.to_sid order by c.id desc limit 300`;
+    return res.json({ rows });
+  }
   if (a === 'overview') {
     const students = await sql`select s.id, s.name, (s.state->>'xp')::int as xp, s.updated,
       (select username from users where student_id = s.id and role = 'student' limit 1) as username,
